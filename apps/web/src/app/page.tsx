@@ -1,3 +1,4 @@
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Button } from "@/components/ui/button";
 
 export default function Home() {
@@ -15,6 +16,7 @@ export default function Home() {
         Frontend foundation initialized.
       </p>
       <Button type="button">Explore SupplyGrid</Button>
+      <ThemeSwitcher />
     </main>
   );
 }
