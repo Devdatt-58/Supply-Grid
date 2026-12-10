@@ -1,9 +1,8 @@
-import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Button } from "@/components/ui/button";
 
 export default function Home() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-background px-6 text-center">
       <h1 className="text-4xl font-bold tracking-tight text-primary sm:text-5xl">
         SupplyGrid
       </h1>
@@ -16,7 +15,6 @@ export default function Home() {
         Frontend foundation initialized.
       </p>
       <Button type="button">Explore SupplyGrid</Button>
-      <ThemeSwitcher />
-    </main>
+    </div>
   );
 }
