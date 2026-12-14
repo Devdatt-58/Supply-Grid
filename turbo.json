@@ -14,6 +14,11 @@
       "cache": false,
       "persistent": true
     },
+    "@supplygrid/api#dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["APP_PORT", "NODE_ENV"]
+    },
     "lint": {
       "dependsOn": ["^lint"]
     },
@@ -22,7 +27,11 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "outputs": ["coverage/**"]
+      "outputs": []
+    },
+    "test:e2e": {
+      "dependsOn": ["^build"],
+      "outputs": []
     }
   }
 }
