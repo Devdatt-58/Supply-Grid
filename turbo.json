@@ -15,9 +15,19 @@
       "persistent": true
     },
     "@supplygrid/api#dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["APP_PORT", "NODE_ENV"]
+      "passThroughEnv": ["APP_PORT", "NODE_ENV", "DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME", "DATABASE_USER", "DATABASE_PASSWORD_FILE"]
+    },
+    "@supplygrid/api#typecheck": {
+      "dependsOn": ["^build", "^typecheck"]
+    },
+    "@supplygrid/api#db:verify": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["APP_PORT", "NODE_ENV", "DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME", "DATABASE_USER", "DATABASE_PASSWORD_FILE"]
     },
     "lint": {
       "dependsOn": ["^lint"]

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnvironment } from './config/env.schema';
 import { HealthController } from './health/health.controller';
+import { DatabaseModule } from './modules/database/database.module';
 
 @Module({
   imports: [
@@ -10,6 +11,7 @@ import { HealthController } from './health/health.controller';
       skipProcessEnv: true,
       validate: validateEnvironment,
     }),
+    DatabaseModule,
   ],
   controllers: [HealthController],
 })

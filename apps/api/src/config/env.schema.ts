@@ -1,6 +1,9 @@
+import { loadDatabaseConfig, type DatabaseConfig } from '@supplygrid/database';
+
 export interface ApiEnvironment {
   NODE_ENV: 'development' | 'test' | 'production';
   APP_PORT: number;
+  DATABASE: DatabaseConfig;
 }
 
 export function validateEnvironment(input: Record<string, unknown>): ApiEnvironment {
@@ -17,5 +20,10 @@ export function validateEnvironment(input: Record<string, unknown>): ApiEnvironm
     throw new Error('Invalid APP_PORT. Expected a decimal integer from 1 through 65535.');
   }
 
-  return { NODE_ENV: mode, APP_PORT: port };
+  const databaseEnvironment = Object.fromEntries(
+    ['DATABASE_HOST', 'DATABASE_PORT', 'DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD_FILE']
+      .map((key) => [key, typeof input[key] === 'string' ? input[key] : undefined]),
+  );
+  const database = loadDatabaseConfig(databaseEnvironment);
+  return { NODE_ENV: mode, APP_PORT: port, DATABASE: database };
 }
