@@ -1,2 +1,1 @@
-// Application schemas are introduced in a later approved phase.
-export {};
+export { foundationMetadata } from "./foundation.js";

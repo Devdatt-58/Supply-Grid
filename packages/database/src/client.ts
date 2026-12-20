@@ -2,11 +2,13 @@ import { Pool } from "pg";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { readPasswordFile, validateConnectionConfig, type DatabaseConfig } from "./config.js";
 import * as schema from "./schema/index.js";
+import { createReadinessCheck } from "./readiness.js";
 
 export type Database = NodePgDatabase<typeof schema>;
 
 export interface DatabaseClient {
   readonly db: Database;
+  ready(): Promise<boolean>;
   /** The creator owns this client and must await close() during shutdown. */
   close(): Promise<void>;
 }
@@ -33,6 +35,7 @@ export function createDatabaseClient(config: DatabaseConfig): DatabaseClient {
   let closing: Promise<void> | undefined;
   return Object.freeze({
     db,
+    ready: createReadinessCheck(pool),
     close: () => (closing ??= pool.end()),
   });
 }

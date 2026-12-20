@@ -1,6 +1,15 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "tasks": {
+    "@supplygrid/database#test": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
+    "db:generate": { "cache": false, "outputs": [] },
+    "db:migrate": { "cache": false, "outputs": [], "passThroughEnv": ["NODE_ENV", "MIGRATION_DB_*", "TEST_MIGRATION_DB_*", "TEST_DATABASE*", "DATABASE*", "PG*"] },
+    "db:seed": { "cache": false, "outputs": [], "passThroughEnv": ["NODE_ENV", "MIGRATION_DB_*", "TEST_MIGRATION_DB_*", "TEST_DATABASE*", "DATABASE*", "PG*"] },
+    "db:reset": { "cache": false, "outputs": [], "passThroughEnv": ["NODE_ENV", "MIGRATION_DB_*", "TEST_MIGRATION_DB_*", "TEST_DATABASE*", "DATABASE*", "PG*"] },
+    "test:integration": { "cache": false, "outputs": [], "passThroughEnv": ["NODE_ENV", "TEST_MIGRATION_DB_*", "TEST_DATABASE_*", "SUPPLYGRID_TEST_LIFECYCLE_APPROVED", "SUPPLYGRID_EXPECT_FRESH", "SUPPLYGRID_DEV_RUNTIME_PASSWORD_FILE", "SUPPLYGRID_DEV_MIGRATOR_PASSWORD_FILE", "DATABASE*", "PG*"] },
     "build": {
       "dependsOn": ["^build"],
       "outputs": [

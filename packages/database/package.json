@@ -16,6 +16,12 @@
   "files": ["dist"],
   "engines": { "node": ">=24.0.0 <25.0.0" },
   "scripts": {
+    "db:generate": "drizzle-kit generate --name=initial_foundation",
+    "db:migrate": "pnpm run build && node dist/scripts/lifecycle.js migrate",
+    "db:seed": "pnpm run build && node dist/scripts/lifecycle.js seed",
+    "db:reset": "pnpm run build && node dist/scripts/lifecycle.js reset",
+    "test": "pnpm run build && node --test dist/tests/*.test.js",
+    "test:integration": "pnpm run build && node --test --test-concurrency=1 dist/tests/*.integration.js",
     "build": "tsc --project tsconfig.build.json",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --project tsconfig.json --noEmit"

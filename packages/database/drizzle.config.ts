@@ -1,29 +1,15 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { parseEnv } from "node:util";
+import { isAbsolute, relative, resolve } from "node:path";
 import { defineConfig } from "drizzle-kit";
-import { loadMigrationConfig, readPasswordFile } from "./src/config";
 
-let fileEnvironment: Record<string, string | undefined> = {};
-try {
-  fileEnvironment = parseEnv(readFileSync(resolve(__dirname, ".env"), "utf8"));
-} catch (error: unknown) {
-  if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
-    throw new Error("Migration environment file could not be loaded.");
-  }
-}
-const config = loadMigrationConfig({ ...fileEnvironment, ...process.env });
-
+// Offline generation only. Execution loads credentials through db:migrate.
+// Kit 0.31.11 prepends './' when reopening snapshots; a Windows drive-absolute
+// output path therefore fails on the second generation. Keep the destination
+// package-anchored while presenting Kit with a cwd-relative path.
+const output = relative(process.cwd(), resolve(__dirname, "migrations"));
+if (isAbsolute(output)) throw new Error("Run generation from the repository drive.");
 export default defineConfig({
   dialect: "postgresql",
   schema: resolve(__dirname, "src/schema/index.ts").replaceAll("\\", "/"),
-  out: resolve(__dirname, "migrations").replaceAll("\\", "/"),
+  out: output.replaceAll("\\", "/"),
   migrations: { schema: "drizzle", table: "__drizzle_migrations" },
-  dbCredentials: {
-    host: config.host,
-    port: config.port,
-    database: config.database,
-    user: config.user,
-    password: readPasswordFile(config.passwordFile),
-  },
 });
