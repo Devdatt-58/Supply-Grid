@@ -2,7 +2,7 @@
 # psql \password uses libpq client-side SCRAM; stdin contains prompt responses,
 # never SQL. No TTY, shell interpolation of credentials, or temporary files.
 [CmdletBinding()]
-param([switch]$CheckOnly)
+param([switch]$CheckOnly, [switch]$InspectOnly, [switch]$HelpersOnly)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -45,6 +45,7 @@ function Assert-NoReparse([string]$Path) {
 }
 
 function Initialize-HandleInspection {
+    if ('SupplyGridFileIdentity' -as [type]) { return }
     # Windows metadata APIs only; no cryptographic implementation.
     Add-Type -TypeDefinition @'
 using System;
@@ -99,7 +100,7 @@ function Quote-Argument([string]$Value) {
     '"' + [regex]::Replace($escaped, '(\\+)$', '$1$1') + '"'
 }
 
-function Invoke-Docker([string[]]$Arguments, [string[]]$InputLines = @()) {
+function Invoke-Docker([string[]]$Arguments, [string[]]$InputLines = @(), [switch]$CaptureBothStreams) {
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName = (Get-Command docker.exe -CommandType Application | Select-Object -First 1).Source
     $info.Arguments = (($Arguments | ForEach-Object { Quote-Argument $_ }) -join ' ')
@@ -130,8 +131,11 @@ function Invoke-Docker([string[]]$Arguments, [string[]]$InputLines = @()) {
         $script:nativeStatus = "exit $($process.ExitCode)"
         if (-not $stdout.Wait(5000) -or -not $stderr.Wait(5000)) { throw 'Output drain timeout' }
         $output = $stdout.GetAwaiter().GetResult()
-        [void]$stderr.GetAwaiter().GetResult() # Never forward raw diagnostics.
+        $errorOutput = $stderr.GetAwaiter().GetResult()
         if ($process.ExitCode -ne 0) { throw "Docker/psql exit $($process.ExitCode)" }
+        # Only the owner log sanitizer requests both streams and captures the
+        # returned string. Ordinary database commands never emit raw diagnostics.
+        if ($CaptureBothStreams) { return ($output + "`n" + $errorOutput).Trim() }
         return $output.Trim()
     } finally {
         $payload = $null
@@ -142,6 +146,8 @@ function Invoke-Docker([string[]]$Arguments, [string[]]$InputLines = @()) {
         $process.Dispose()
     }
 }
+
+if ($HelpersOnly) { return }
 
 try {
     if (@(Get-ChildItem Env: | Where-Object { $_.Name -match '^(POSTGRES_|COMPOSE_|DOCKER_)' }).Count) {
@@ -261,6 +267,11 @@ try {
         'psql', '-X', '-w', '-qAt', '-h', '127.0.0.1', '-p', '5432',
         '-U', 'supplygrid_bootstrap', '-d', 'supplygrid_dev',
         '-v', 'ON_ERROR_STOP=1', '-v', 'ECHO=none', '-v', 'VERBOSITY=terse')
+    # Reuse the existing complete infrastructure guard for F01.08 provisioning.
+    # This mode never reads external credential contents or executes SQL.
+    if ($InspectOnly) {
+        return [pscustomobject]@{ ContainerId = $containerId; Psql = $psql; Paths = $paths }
+    }
     $stage = 'database preflight (existing roles or state conflicts are refused)'
     $result = Invoke-Docker ($psql + @('-c', ($guard + "`nROLLBACK; SELECT 'PREFLIGHT_OK';")))
     if ($result -ne 'PREFLIGHT_OK') { throw 'Preflight did not confirm expected state' }

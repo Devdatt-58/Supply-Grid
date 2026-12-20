@@ -13,9 +13,10 @@ SET LOCAL log_min_error_statement = 'panic';
 SET LOCAL search_path = pg_catalog;
 DO $guard$
 BEGIN
-  IF current_database() <> 'supplygrid_dev'
-     OR current_user <> 'supplygrid_bootstrap'
-     OR inet_client_addr() <> '127.0.0.1'::inet THEN
+  IF current_database() IS DISTINCT FROM 'supplygrid_dev'
+     OR current_user IS DISTINCT FROM 'supplygrid_bootstrap'
+     OR session_user IS DISTINCT FROM 'supplygrid_bootstrap'
+     OR inet_client_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN
     RAISE EXCEPTION 'Unexpected target or connection';
   END IF;
   IF NOT pg_try_advisory_xact_lock(71010706) THEN
@@ -80,16 +81,16 @@ BEGIN
      OR EXISTS (SELECT FROM pg_auth_members WHERE member IN
                 ('supplygrid_migrator'::regrole, 'supplygrid_app'::regrole)
                 OR roleid IN ('supplygrid_migrator'::regrole, 'supplygrid_app'::regrole))
-     OR NOT has_database_privilege('supplygrid_app', current_database(), 'CONNECT')
-     OR has_database_privilege('supplygrid_app', current_database(), 'CREATE,TEMP')
-     OR NOT has_schema_privilege('supplygrid_app', 'public', 'USAGE')
-     OR has_schema_privilege('supplygrid_app', 'public', 'CREATE') THEN
+     OR has_database_privilege('supplygrid_app', current_database(), 'CONNECT') IS DISTINCT FROM true
+     OR has_database_privilege('supplygrid_app', current_database(), 'CREATE,TEMP') IS DISTINCT FROM false
+     OR has_schema_privilege('supplygrid_app', 'public', 'USAGE') IS DISTINCT FROM true
+     OR has_schema_privilege('supplygrid_app', 'public', 'CREATE') IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Role or effective runtime privilege check failed';
   END IF;
   IF (SELECT datdba FROM pg_database WHERE datname = current_database())
-       <> 'supplygrid_migrator'::regrole
+       IS DISTINCT FROM 'supplygrid_migrator'::regrole
      OR (SELECT nspowner FROM pg_namespace WHERE nspname = 'public')
-       <> 'supplygrid_migrator'::regrole THEN
+       IS DISTINCT FROM 'supplygrid_migrator'::regrole THEN
     RAISE EXCEPTION 'Ownership check failed';
   END IF;
 END
