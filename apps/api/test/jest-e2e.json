@@ -1,6 +1,8 @@
 {
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": ".",
+  "haste": { "enableSymlinks": true },
+  "watchman": false,
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {

@@ -3,6 +3,7 @@ packages:
   - 'packages/*'
 
 allowBuilds:
+  '@scarf/scarf': false
   esbuild: false
   '@parcel/watcher@2.6.0': false
   sharp: false

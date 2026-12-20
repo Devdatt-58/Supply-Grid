@@ -7,9 +7,12 @@
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "eslint .",
+    "test": "node --test test/api-client.test.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@supplygrid/contracts": "workspace:*",
+    "@tanstack/react-query": "5.108.9",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.89.0",

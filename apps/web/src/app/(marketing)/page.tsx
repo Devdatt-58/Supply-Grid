@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
 
 export default function Home() {
   return (
@@ -15,6 +16,9 @@ export default function Home() {
         Frontend foundation initialized.
       </p>
       <Button type="button">Explore SupplyGrid</Button>
+      <Link href="/health" className="text-sm text-primary underline underline-offset-4">
+        Service health
+      </Link>
     </div>
   );
 }

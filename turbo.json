@@ -1,6 +1,19 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "tasks": {
+    "@supplygrid/contracts#test": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
+    "@supplygrid/web#dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["API_DEV_ORIGIN"]
+    },
+    "@supplygrid/web#typecheck": {
+      "dependsOn": ["^build", "^typecheck"]
+    },
     "@supplygrid/database#test": {
       "dependsOn": ["build"],
       "outputs": []
@@ -50,6 +63,7 @@
     },
     "test:e2e": {
       "dependsOn": ["^build"],
+      "cache": false,
       "outputs": []
     }
   }

@@ -1,15 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { ConsoleLogger, type INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { configureApp } from './config/configure-app';
 import type { ApiEnvironment } from './config/env.schema';
-
-// Keep normal framework logs; never forward raw exception arguments or stacks.
-class ApplicationLogger extends ConsoleLogger {
-  override error(): void {
-    super.error('Application error. Sensitive diagnostics withheld.');
-  }
-}
+import { ApplicationLogger, logger } from './http/logger';
 
 export async function bootstrap(): Promise<INestApplication> {
   const { AppModule } = await import('./app.module.js');
@@ -18,7 +12,7 @@ export async function bootstrap(): Promise<INestApplication> {
     const config = app.get(ConfigService<ApiEnvironment>);
     const port = config.getOrThrow('APP_PORT', { infer: true });
 
-    configureApp(app);
+    configureApp(app, config.getOrThrow('NODE_ENV', { infer: true }));
     app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
     await app.listen(port);
     return app;
@@ -29,7 +23,7 @@ export async function bootstrap(): Promise<INestApplication> {
 }
 if (require.main === module) {
   void bootstrap().catch(() => {
-    console.error('API startup failed. Check configuration and local resources.');
+    logger.error({ event: 'startup.failed' }, 'API startup failed. Check configuration and local resources.');
     process.exitCode = 1;
   });
 }

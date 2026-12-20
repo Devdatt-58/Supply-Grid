@@ -1,0 +1,63 @@
+import { z } from 'zod';
+
+export const requestIdHeader = 'x-request-id';
+export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
+
+export const errorStatuses = {
+  VALIDATION_ERROR: 400,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  DOMAIN_INPUT_ERROR: 422,
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
+  INSUFFICIENT_STOCK: 409,
+  INVALID_ORDER_TRANSITION: 409,
+  DUPLICATE_SKU: 409,
+  WAREHOUSE_ACCESS_DENIED: 403,
+  RESERVATION_EXPIRED: 409,
+  PURCHASE_ORDER_OVER_RECEIPT: 422,
+  EXPIRED_BATCH: 422,
+  DUPLICATE_RECEIPT: 409,
+  RECOMMENDATION_EXPIRED: 409,
+  IDEMPOTENCY_KEY_CONFLICT: 409,
+  VERSION_CONFLICT: 409,
+  WAREHOUSE_CAPACITY_EXCEEDED: 422,
+} as const;
+
+export type ApiErrorCode = keyof typeof errorStatuses;
+
+export const apiErrorSchema = z.strictObject({
+  success: z.literal(false),
+  error: z.strictObject({
+    code: z.custom<ApiErrorCode>((value) => typeof value === 'string' && Object.hasOwn(errorStatuses, value)),
+    message: z.string(),
+    details: z.record(z.string(), z.unknown()),
+  }),
+  requestId: requestIdSchema,
+});
+
+export const paginationSchema = z.strictObject({
+  limit: z.number().int().positive(),
+  nextCursor: z.string().nullable(),
+  hasMore: z.boolean(),
+});
+
+export function apiSuccessSchema<T extends z.ZodType>(data: T) {
+  return z.strictObject({
+    success: z.literal(true),
+    data,
+    requestId: requestIdSchema,
+    pagination: paginationSchema.optional(),
+  });
+}
+
+export const liveSchema = z.strictObject({ status: z.literal('ok') });
+export const unavailableSchema = z.strictObject({ status: z.literal('unavailable') });
+export type ApiErrorEnvelope = z.infer<typeof apiErrorSchema>;
+export type Pagination = z.infer<typeof paginationSchema>;
+export type ApiSuccessEnvelope<T> = z.infer<ReturnType<typeof apiSuccessSchema<z.ZodType<T>>>>;
+export type Liveness = z.infer<typeof liveSchema>;
+export type Unavailable = z.infer<typeof unavailableSchema>;

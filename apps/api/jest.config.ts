@@ -13,6 +13,9 @@ const paths = tsconfig?.compilerOptions?.paths ?? {};
 const config: Config = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
+  // OneDrive may present existing test files as reparse points on Windows.
+  haste: { enableSymlinks: true },
+  watchman: false,
   testRegex: '.*\\.spec\\.ts$',
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',
