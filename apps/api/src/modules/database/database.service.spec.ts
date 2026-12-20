@@ -19,7 +19,7 @@ describe('DatabaseService lifecycle', () => {
     const closing = new Promise<void>((resolve) => { release = resolve; });
     const close = jest.fn(() => closing);
     const db = {} as Database;
-    create.mockReturnValue({ db, close });
+    create.mockReturnValue({ db, close, ready: jest.fn().mockResolvedValue(true) });
     const config = { host: '127.0.0.1', port: 5432, database: 'synthetic', user: 'supplygrid_app' };
     const app = await Test.createTestingModule({ imports: [DatabaseModule] })
       .overrideProvider(ConfigService).useValue(new ConfigService({ DATABASE: config })).compile();
@@ -45,10 +45,21 @@ describe('DatabaseService lifecycle', () => {
 
   it('sanitizes shutdown failures without retrying client closure', async () => {
     const close = jest.fn().mockRejectedValue(new Error('sensitive synthetic diagnostic'));
-    create.mockReturnValue({ db: {} as Database, close });
+    create.mockReturnValue({ db: {} as Database, close, ready: jest.fn().mockResolvedValue(false) });
     const service = new DatabaseService(new ConfigService({ DATABASE: {} }));
     await expect(service.onApplicationShutdown()).rejects.toThrow('Database shutdown failed.');
     await expect(service.onApplicationShutdown()).rejects.toThrow('Database shutdown failed.');
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the same client and sanitizes readiness errors', async () => {
+    const ready = jest.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('sensitive'))
+      .mockResolvedValueOnce(true);
+    create.mockReturnValue({ db: {} as Database, close: jest.fn(), ready });
+    const service = new DatabaseService(new ConfigService({ DATABASE: {} }));
+    await expect(service.ready()).resolves.toBe(true);
+    await expect(service.ready()).resolves.toBe(false);
+    await expect(service.ready()).resolves.toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

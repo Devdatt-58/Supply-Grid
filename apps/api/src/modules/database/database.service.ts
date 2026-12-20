@@ -21,4 +21,12 @@ export class DatabaseService implements OnApplicationShutdown {
       throw new Error('Database shutdown failed.');
     }));
   }
+
+  async ready(): Promise<boolean> {
+    try {
+      return await this.client.ready();
+    } catch {
+      return false;
+    }
+  }
 }
