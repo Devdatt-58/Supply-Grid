@@ -5,7 +5,10 @@ import { assertReviewedMigration, reviewState } from "../scripts/review-state.js
 
 test("the application plan preserves the independently reviewed foundation", () => {
   assert.deepEqual(assertReviewedMigration().slice(0, 1), assertReviewedMigration("foundation"));
-  assert.equal(assertReviewedMigration().length, 2);
+  assert.deepEqual(assertReviewedMigration().slice(0, 2), assertReviewedMigration("auth"));
+  assert.deepEqual(assertReviewedMigration().slice(0, 4), assertReviewedMigration("tenancy-audit"));
+  assert.deepEqual(assertReviewedMigration().slice(0, 5), assertReviewedMigration("tenancy-session"));
+  assert.equal(assertReviewedMigration().length, 6);
 });
 test("the explicit F02.01 plan preserves F01 and pins the additive migration", () => {
   const foundation = assertReviewedMigration("foundation");

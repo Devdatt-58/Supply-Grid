@@ -40,12 +40,16 @@ export async function applyMigrations(client: Client, target: Target, spike = fa
     if (foundation.rows.length !== 1 || foundation.rows[0]?.present !== (applied > 0)) {
       throw new Error("Foundation object/history mismatch; owner review required.");
     }
-    if (spike || applied > 0) await reviewState(client, target, applied === 0, undefined,
-      applied < files.length ? "foundation" : spike ? "spike" : "application");
+    if (spike || applied > 0) {
+      const applicationPlans = ["foundation", "foundation", "auth", "tenancy-base", "tenancy-audit", "tenancy-session", "application"] as const;
+      const plan = spike && applied > 1 ? "spike" : applicationPlans[applied]!;
+      await reviewState(client, target, applied === 0, undefined, plan);
+    }
     if (!spike && applied === 0) {
       const unexpected = await client.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE n.nspname='public' AND c.relname IN ('accounts','auth_rate_limits','sessions','users','verifications')`);
-      if (unexpected.rows.length) throw new Error("Authentication objects exist without reviewed history.");
+        WHERE n.nspname='public' AND c.relname IN ('accounts','auth_rate_limits','sessions','users','verifications',
+          'organizations','memberships','roles','membership_roles','audit_logs','idempotency_keys')`);
+      if (unexpected.rows.length) throw new Error("Application objects exist without reviewed history.");
     }
     await migrate(drizzle(client), { migrationsFolder: folder, migrationsSchema: "drizzle", migrationsTable: "__drizzle_migrations" });
     // New objects default to owner-only; explicitly preserve that policy.

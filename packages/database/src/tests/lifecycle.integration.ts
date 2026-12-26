@@ -71,7 +71,7 @@ test("owner-approved isolated test database lifecycle", async (context) => {
           await reviewState(client, "test", false, undefined, plan);
         } finally { await client.query("SELECT pg_advisory_unlock(71010808)"); }
         const first = await client.query("SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id");
-        assert.equal(first.rows.length, 2);
+        assert.equal(first.rows.length, assertReviewedMigration(plan).length);
         await applyMigrations(client, "test", spike);
         await reviewState(client, "test", false, undefined, plan);
         assert.deepEqual((await client.query("SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id")).rows, first.rows);

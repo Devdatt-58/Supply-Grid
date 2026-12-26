@@ -15,6 +15,34 @@
       "when": 1797830577416,
       "tag": "0001_f02_02_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798312903982,
+      "tag": "0002_f03_organizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798314175825,
+      "tag": "0003_f03_settings_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798317312610,
+      "tag": "0004_f03_session_revalidation",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798317746185,
+      "tag": "0005_f03_transfer_session_guard",
+      "breakpoints": true
     }
   ]
 }

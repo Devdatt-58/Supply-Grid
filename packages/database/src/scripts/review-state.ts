@@ -15,11 +15,22 @@ const authRelations = [
   "verifications", "verifications_identifier_idx", "verifications_pkey",
 ];
 
+const tenantTables = ["audit_logs", "idempotency_keys", "membership_roles", "memberships", "organizations", "roles"];
+const tenantRelations = [...tenantTables,
+  "audit_logs_pkey", "audit_logs_organization_time_idx", "idempotency_keys_actor_id_operation_key_pk",
+  "membership_roles_organization_id_membership_id_role_id_pk", "membership_roles_organization_member_key_unique",
+  "membership_roles_single_owner", "memberships_pkey", "memberships_organization_user_unique",
+  "memberships_organization_id_unique", "memberships_organization_id_status_unique", "memberships_active_user_idx",
+  "organizations_pkey", "organizations_slug_unique", "roles_pkey", "roles_organization_key_unique", "roles_organization_id_key_unique",
+];
+
 export async function reviewState(client: Client, target: Target, fresh: boolean, stage: (name: string) => void = () => {},
   plan: MigrationPlan = "foundation"): Promise<void> {
   stage("reviewed migration files");
   if (plan === "spike" && target !== "test") throw new Error("F02.01 requires the test target.");
-  const application = plan === "application";
+  const actorRevalidates = plan === "application" || plan === "tenancy-session";
+  const hasTenants = actorRevalidates || plan === "tenancy-base" || plan === "tenancy-audit";
+  const application = hasTenants || plan === "auth";
   const hasAuth = plan !== "foundation";
   const expectedHistory = assertReviewedMigration(plan);
   stage("connected identity");
@@ -57,6 +68,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
     "public.foundation_metadata", "public.foundation_metadata_pkey",
     ...(hasAuth ? authRelations.map((name) => `public.${name}`) : []),
     ...(application ? ["public.auth_rate_limits", "public.auth_rate_limits_key_unique", "public.auth_rate_limits_pkey"] : []),
+    ...(hasTenants ? tenantRelations.map((name) => `public.${name}`) : []),
   ].sort());
   assert.ok(relations.rows.every((row) => row.owner === targets[target].migrator));
   if (fresh) return; // No relation means no foundation table or migration history.
@@ -136,13 +148,90 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
         AND a.grantee <> c.relowner AND (a.grantee <> $1::regrole OR a.is_grantable)`, [runtime, authTables]);
     assert.equal(unexpected.rows.length, 0);
   }
+  if (hasTenants) {
+    stage("tenant table RLS and routine privileges");
+    const helper = targets[target].helper;
+    const tenantRole = await client.query(`SELECT
+      NOT (h.rolcanlogin OR h.rolinherit OR h.rolsuper OR h.rolbypassrls OR h.rolcreatedb
+        OR h.rolcreaterole OR h.rolreplication) AS restricted,
+      EXISTS (SELECT FROM pg_auth_members a WHERE a.roleid = h.oid AND a.member = $2::regrole
+        AND a.set_option AND NOT (a.inherit_option OR a.admin_option)) AS migration_set_only,
+      EXISTS (SELECT FROM pg_auth_members a WHERE a.member = h.oid
+        OR (a.roleid = h.oid AND a.member <> $2::regrole)) AS unexpected_membership
+      FROM pg_roles h WHERE h.rolname = $1`, [helper, targets[target].migrator]);
+    assert.deepEqual(tenantRole.rows, [{ restricted: true, migration_set_only: true, unexpected_membership: false }]);
+    const tables = await client.query(`SELECT relname AS name, relrowsecurity AND relforcerowsecurity AS forced
+      FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace
+      WHERE nspname = 'public' AND relname = ANY($1::text[]) ORDER BY relname`, [tenantTables]);
+    assert.deepEqual(tables.rows, tenantTables.map((name) => ({ name, forced: true })));
+    const policies = await client.query<{
+      table_name: string; name: string; command: string; permissive: boolean; roles: string[];
+      predicate: string | null; check_expression: string | null;
+    }>(`SELECT c.relname AS table_name, polname AS name, polcmd AS command, polpermissive AS permissive,
+        ARRAY(SELECT pg_get_userbyid(role_oid)::text FROM unnest(polroles) AS role_oid ORDER BY role_oid) AS roles,
+        pg_get_expr(polqual, polrelid) AS predicate, pg_get_expr(polwithcheck, polrelid) AS check_expression
+      FROM pg_policy p JOIN pg_class c ON c.oid = polrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = ANY($1::text[]) ORDER BY c.relname, polname`, [tenantTables]);
+    const policyShape = tenantTables.flatMap((name) => [
+      { table_name: name, name: "f03_bootstrap", command: "*", roles: [helper], permissive: true },
+      ...(["audit_logs", "idempotency_keys"].includes(name) ? [] :
+        [{ table_name: name, name: "f03_tenant_read", command: "r", roles: [runtime], permissive: true }]),
+    ]);
+    if (plan === "tenancy-base") policyShape.push(
+      { table_name: "organizations", name: "f03_owner_settings", command: "w", roles: [runtime], permissive: true },
+      { table_name: "audit_logs", name: "f03_audit_insert", command: "a", roles: [runtime], permissive: true },
+    );
+    policyShape.sort((a, b) => `${a.table_name}/${a.name}`.localeCompare(`${b.table_name}/${b.name}`, "en"));
+    assert.deepEqual(policies.rows.map(({ table_name, name, command, roles, permissive }) =>
+      ({ table_name, name, command, roles, permissive })), policyShape);
+    for (const policy of policies.rows) {
+      if (policy.name === "f03_bootstrap") {
+        assert.equal(policy.predicate, "true");
+        assert.equal(policy.check_expression, "true");
+      } else if (policy.name === "f03_tenant_read") {
+        const column = policy.table_name === "organizations" ? "id" : "organization_id";
+        assert.equal(policy.predicate?.replace("public.f03_member", "f03_member"),
+          `((${column} = (NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid) AND ` +
+          `(f03_member(${column}, NULLIF(current_setting('app.tenant_session'::text, true), ''::text)) IS NOT NULL))`);
+        assert.equal(policy.check_expression, null);
+      }
+    }
+    const routines = await client.query(`SELECT proname AS name, prosecdef AS definer,
+      pg_get_userbyid(proowner) = CASE WHEN proname = 'f03_immutable_slug' THEN $3 ELSE $2 END AS owner,
+      proconfig = ARRAY['search_path=pg_catalog, pg_temp'] AS trusted_path,
+      has_function_privilege($1, p.oid, 'EXECUTE') AS runtime,
+      CASE WHEN proname = 'f03_actor' THEN provolatile = 'v' END AS actor_revalidates,
+      EXISTS (SELECT FROM aclexplode(COALESCE(proacl, acldefault('f', proowner))) a
+        WHERE a.grantee <> proowner AND (a.grantee <> $1::regrole OR a.is_grantable)) AS unexpected_execute
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = pronamespace
+      WHERE nspname = 'public' AND proname LIKE 'f03\\_%' ORDER BY proname`, [runtime, helper, targets[target].migrator]);
+    const routineNames = ["f03_actor", "f03_archive", "f03_create", "f03_eligible_members",
+      "f03_immutable_slug", "f03_list", "f03_lock", "f03_member", "f03_transfer"];
+    if (plan !== "tenancy-base") routineNames.push("f03_update_settings");
+    assert.deepEqual(routines.rows, routineNames.map((name) => ({
+      name, definer: name !== "f03_immutable_slug", owner: true, trusted_path: true,
+      runtime: !["f03_immutable_slug", "f03_actor"].includes(name), unexpected_execute: false,
+      actor_revalidates: name === "f03_actor" ? actorRevalidates : null,
+    })));
+    const privileges = await client.query(`SELECT
+      has_schema_privilege($2, 'public', 'CREATE') AS helper_ddl,
+      pg_has_role($1, $2, 'MEMBER') AS runtime_member,
+      has_table_privilege($1, 'public.idempotency_keys', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') AS idempotency,
+      has_table_privilege($1, 'public.audit_logs', 'SELECT,UPDATE,DELETE,TRUNCATE') AS audit_mutation,
+      has_table_privilege($1, 'public.audit_logs', 'INSERT') AS audit_insert,
+      has_any_column_privilege($1, 'public.organizations', 'UPDATE') AS organization_update`, [runtime, helper]);
+    assert.deepEqual(privileges.rows, [{
+      helper_ddl: false, runtime_member: false, idempotency: false, audit_mutation: false,
+      audit_insert: plan === "tenancy-base", organization_update: plan === "tenancy-base",
+    }]);
+  }
 }
 
 if (require.main === module) {
   let stage = "configuration, protected loader and connection identity";
   void (async () => {
     const [target, state, ...extra] = process.argv.slice(2);
-    if ((target !== "test" && target !== "development") || !["fresh", "foundation", "migrated"].includes(state ?? "") || extra.length) {
+    if ((target !== "test" && target !== "development") || !["fresh", "foundation", "auth", "migrated"].includes(state ?? "") || extra.length) {
       throw new Error("Explicit target and expected state required");
     }
     await withLocalClient(target, process.env, async (client) => {
@@ -151,7 +240,7 @@ if (require.main === module) {
       try {
         assert.equal((await client.query("SELECT pg_try_advisory_xact_lock(71010808) AS locked")).rows[0]?.locked, true);
         await reviewState(client, target, state === "fresh", (name) => { stage = name; },
-          state === "migrated" ? "application" : "foundation");
+          state === "migrated" ? "application" : state === "auth" ? "auth" : "foundation");
       } finally { await client.query("ROLLBACK"); }
     });
     console.log(`PASS: ${target} ${state} reviewed migration/catalog gate; no persistent changes.`);

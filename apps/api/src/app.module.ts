@@ -4,6 +4,7 @@ import { validateEnvironment } from './config/env.schema';
 import { HealthController } from './health/health.controller';
 import { DatabaseModule } from './modules/database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { AuthModule } from './modules/auth/auth.module';
     }),
     DatabaseModule,
     AuthModule,
+    OrganizationsModule,
   ],
   controllers: [HealthController],
 })

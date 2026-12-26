@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { test } from "node:test";
@@ -8,10 +10,16 @@ import { test } from "node:test";
 test("F02 V1.1 account pages use the real same-origin authentication lifecycle", async () => {
   const origin = process.env.AUTH_TEST_PUBLIC_ORIGIN;
   const runner = process.env.AUTH_TEST_DOCKER_RUNNER;
+  const localOutbox = process.env.AUTH_TEST_OUTBOX;
   const executablePath = process.env.AUTH_TEST_BROWSER_EXECUTABLE;
   const playwright = process.env.AUTH_TEST_PLAYWRIGHT_MODULE;
   assert.ok(origin && /^https?:\/\/127\.0\.0\.1:\d+$/.test(origin));
-  assert.ok(runner && /^supplygrid-f02-node-[a-f0-9]+$/.test(runner));
+  if (runner) assert.match(runner, /^supplygrid-f02-node-[a-f0-9]+$/);
+  else {
+    assert.equal(process.env.SUPPLYGRID_TEST_LIFECYCLE_APPROVED, "yes");
+    assert.equal(process.env.TEST_DATABASE_NAME, "supplygrid_test");
+    assert.ok(localOutbox && isAbsolute(localOutbox) && /(?:^|[\\/])f02-mail$/.test(localOutbox));
+  }
   assert.ok(executablePath && playwright);
   const { chromium } = await import(pathToFileURL(playwright).href);
   const email = `f02-edge-${randomUUID()}@example.invalid`;
@@ -27,13 +35,22 @@ test("F02 V1.1 account pages use the real same-origin authentication lifecycle",
 
   async function mailbox(purpose) {
     for (let i = 0; i < 40; i++) {
-      const raw = execFileSync("docker", ["exec", runner, "node", "-e",
+      const raw = runner ? execFileSync("docker", ["exec", runner, "node", "-e",
         "const fs=require('node:fs');for(const f of fs.readdirSync('/tmp/f02-mail')){try{const m=JSON.parse(fs.readFileSync('/tmp/f02-mail/'+f));if(m.to===process.argv[1]&&m.purpose===process.argv[2])process.stdout.write(m.link)}catch{}}",
-        email, purpose], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+        email, purpose], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) : await localMessage(purpose);
       if (raw.startsWith(origin + "/") && URL.canParse(raw)) return raw;
       await sleep(150);
     }
     throw new Error("Disposable outbox delivery missing.");
+  }
+
+  async function localMessage(purpose) {
+    for (const file of await readdir(localOutbox).catch(() => [])) {
+      if (!/^[a-f0-9-]+\.json$/.test(file)) continue;
+      const message = await readFile(join(localOutbox, file), "utf8").then(JSON.parse).catch(() => null);
+      if (message?.to === email && message.purpose === purpose) return message.link;
+    }
+    return "";
   }
 
   async function signIn(value) {
@@ -41,6 +58,8 @@ test("F02 V1.1 account pages use the real same-origin authentication lifecycle",
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(value);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await heading("Choose your workspace");
+    await page.getByRole("link", { name: "My account" }).click();
     await heading("My profile");
   }
 
@@ -114,6 +133,8 @@ test("F02 V1.1 account pages use the real same-origin authentication lifecycle",
       await otherPage.getByLabel("Email", { exact: true }).fill(email);
       await otherPage.getByLabel("Password", { exact: true }).fill(password);
       await otherPage.getByRole("button", { name: "Sign in", exact: true }).click();
+      await otherPage.getByRole("heading", { name: "Choose your workspace", exact: true }).waitFor();
+      await otherPage.getByRole("link", { name: "My account" }).click();
       await otherPage.getByRole("heading", { name: "My profile", exact: true }).waitFor();
       await page.reload();
       await page.getByRole("button", { name: "Revoke other sessions", exact: true }).click();

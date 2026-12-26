@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export * from './auth.js';
+export * from './organizations.js';
 
 export const requestIdHeader = 'x-request-id';
 export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
@@ -26,6 +27,10 @@ export const errorStatuses = {
   IDEMPOTENCY_KEY_CONFLICT: 409,
   VERSION_CONFLICT: 409,
   WAREHOUSE_CAPACITY_EXCEEDED: 422,
+  ORGANIZATION_SLUG_TAKEN: 409,
+  OWNER_PASSWORD_INVALID: 403,
+  OWNER_TARGET_INELIGIBLE: 422,
+  WORKSPACE_NAME_MISMATCH: 409,
 } as const;
 
 export type ApiErrorCode = keyof typeof errorStatuses;

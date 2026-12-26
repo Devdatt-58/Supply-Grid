@@ -22,7 +22,8 @@
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
-    "test:auth:integration": "node --test test/f02-auth.integration.mjs"
+    "test:auth:integration": "node --test test/f02-auth.integration.mjs",
+    "test:organizations:integration": "node --test test/f03-organizations.integration.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

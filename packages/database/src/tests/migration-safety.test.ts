@@ -47,7 +47,11 @@ test("interrupted metadata-only state can finish without deleting metadata", asy
   await applyMigrations(scenario.client, "test");
   assert.equal(scenario.state.present, true);
   assert.equal(scenario.state.applied, true);
-  assert.ok(!scenario.calls.some((sql) => /^\s*(DROP|DELETE)\b/.test(sql)));
+  const replacedPolicies = new Set([
+    "DROP POLICY f03_owner_settings ON public.organizations;",
+    "DROP POLICY f03_audit_insert ON public.audit_logs;",
+  ]);
+  assert.ok(!scenario.calls.some((sql) => /^\s*(DROP|DELETE)\b/.test(sql) && !replacedPolicies.has(sql.trim())));
   assert.equal(catalog.mock.callCount(), 1);
 });
 test("hardening failure releases lock; safe rerun does not recreate application table", async (context) => {

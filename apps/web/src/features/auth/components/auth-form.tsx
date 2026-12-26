@@ -75,7 +75,7 @@ export function AuthForm({ screen }: { screen: Screen }) {
       await submitAuth(route, values);
       if (screen === "login" || screen === "register") {
         queries.clear();
-        router.replace(screen === "login" ? "/settings/profile" : "/verify-email");
+        router.replace(screen === "login" ? "/organizations" : "/verify-email");
       } else if (route === "verify-email" || screen === "reset") {
         token.current = "";
         setHasLink(false);

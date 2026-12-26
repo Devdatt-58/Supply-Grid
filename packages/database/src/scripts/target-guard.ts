@@ -10,8 +10,8 @@ export interface Options {
   allowDevelopmentReset: boolean;
 }
 export const targets = Object.freeze({
-  development: Object.freeze({ database: "supplygrid_dev", migrator: "supplygrid_migrator", runtime: "supplygrid_app", prefix: "MIGRATION_DB" }),
-  test: Object.freeze({ database: "supplygrid_test", migrator: "supplygrid_test_migrator", runtime: "supplygrid_test_runtime", prefix: "TEST_MIGRATION_DB" }),
+  development: Object.freeze({ database: "supplygrid_dev", migrator: "supplygrid_migrator", runtime: "supplygrid_app", helper: "supplygrid_tenant_bootstrap", prefix: "MIGRATION_DB" }),
+  test: Object.freeze({ database: "supplygrid_test", migrator: "supplygrid_test_migrator", runtime: "supplygrid_test_runtime", helper: "supplygrid_test_tenant_bootstrap", prefix: "TEST_MIGRATION_DB" }),
 });
 export const repositoryRoot = resolve(__dirname, "../../../..");
 export function marker(target: Target): string { return `supplygrid:F01.08:local:${target}`; }
@@ -80,8 +80,13 @@ export async function assertIdentity(client: Pick<Client, "query">, target: Targ
     pg_get_userbyid(d.datdba) AS database_owner,
     (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'public') AS schema_owner,
     (r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)) AS safe_role,
-    EXISTS(SELECT FROM pg_auth_members WHERE member = r.oid OR roleid = r.oid) AS memberships
-    FROM pg_database d JOIN pg_roles r ON r.rolname = current_user WHERE d.datname = current_database()`);
+    EXISTS(SELECT FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid
+      WHERE (a.member = r.oid OR a.roleid = r.oid)
+        AND NOT (r.rolname = $1 AND a.member = r.oid AND g.rolname = $2
+          AND a.set_option AND NOT (a.inherit_option OR a.admin_option OR g.rolcanlogin OR g.rolsuper
+            OR g.rolbypassrls OR g.rolcreaterole OR g.rolcreatedb OR g.rolreplication))) AS memberships
+    FROM pg_database d JOIN pg_roles r ON r.rolname = current_user WHERE d.datname = current_database()`,
+  [expected.migrator, expected.helper]);
   const row = result.rows[0];
   const role = runtime ? expected.runtime : expected.migrator;
   if (result.rows.length !== 1 || !row || row.database !== expected.database || row.role !== role || row.session !== role ||

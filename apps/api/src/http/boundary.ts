@@ -14,8 +14,10 @@ import { Reflector } from '@nestjs/core';
 import {
   requestIdHeader,
   requestIdSchema,
+  errorStatuses,
   type ApiErrorCode,
   type ApiErrorEnvelope,
+  type Pagination,
 } from '@supplygrid/contracts';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
@@ -85,13 +87,25 @@ export class ReadinessUnavailable extends HttpException {
   }
 }
 
+export class PublicApiException extends HttpException {
+  constructor(readonly publicCode: ApiErrorCode, readonly publicMessage: string) {
+    super(publicMessage, errorStatuses[publicCode]);
+  }
+}
+
+export class PaginatedResponse<T> {
+  constructor(readonly data: T[], readonly pagination: Pagination) {}
+}
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<BoundaryResponse>();
     const requestedStatus = exception instanceof HttpException ? exception.getStatus() : 500;
     const status = Object.hasOwn(publicErrors, requestedStatus) ? requestedStatus : 500;
-    const [code, message] = publicErrors[status] ?? ['INTERNAL_ERROR', 'An unexpected error occurred.'];
+    const [code, message] = exception instanceof PublicApiException
+      ? [exception.publicCode, exception.publicMessage]
+      : publicErrors[status] ?? ['INTERNAL_ERROR', 'An unexpected error occurred.'];
     response.locals.errorCode = code;
     if (response.headersSent) {
       response.end();
@@ -121,6 +135,9 @@ export class ApiResponseInterceptor implements NestInterceptor {
     ]);
     return next.handle().pipe(map((data) => {
       if (native || response.statusCode === 204 || response.headersSent) return data;
+      if (data instanceof PaginatedResponse) {
+        return { success: true, data: data.data, pagination: data.pagination, requestId: response.locals.requestId };
+      }
       return { success: true, data: data ?? null, requestId: response.locals.requestId };
     }));
   }

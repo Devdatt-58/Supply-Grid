@@ -23,6 +23,10 @@ CI_TEST_RUNTIME="$(<"$credentials/test_runtime")" \
     psql -X -w -h 127.0.0.1 -U supplygrid_ci_bootstrap -d supplygrid_ci -v ON_ERROR_STOP=1 \
     < scripts/ci/provision-postgres.sql
 
+PGPASSWORD="$CI_BOOTSTRAP_PASSWORD" docker exec -i -e PGPASSWORD "$CI_POSTGRES_CONTAINER" \
+  psql -X -w -h 127.0.0.1 -U supplygrid_ci_bootstrap -d supplygrid_ci -v ON_ERROR_STOP=1 \
+  < scripts/database/provision-tenant-roles.sql
+
 {
   echo "SUPPLYGRID_TEST_LIFECYCLE_APPROVED=yes"
   echo "SUPPLYGRID_EXPECT_FRESH=yes"
