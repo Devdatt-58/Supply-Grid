@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export * from './auth.js';
 
 export const requestIdHeader = 'x-request-id';
 export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);

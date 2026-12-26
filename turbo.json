@@ -9,7 +9,7 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["API_DEV_ORIGIN"]
+      "passThroughEnv": ["API_DEV_ORIGIN", "API_INTERNAL_ORIGIN"]
     },
     "@supplygrid/web#typecheck": {
       "dependsOn": ["^build", "^typecheck"]
@@ -40,7 +40,7 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["APP_PORT", "NODE_ENV", "DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME", "DATABASE_USER", "DATABASE_PASSWORD_FILE"]
+      "passThroughEnv": ["APP_PORT", "NODE_ENV", "DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME", "DATABASE_USER", "DATABASE_PASSWORD_FILE", "AUTH_ORIGIN", "AUTH_SECRET_FILE", "AUTH_MAIL_OUTBOX", "AUTH_TRUSTED_PROXIES"]
     },
     "@supplygrid/api#typecheck": {
       "dependsOn": ["^build", "^typecheck"]

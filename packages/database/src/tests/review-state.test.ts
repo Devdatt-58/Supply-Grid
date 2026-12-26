@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import type { Client } from "pg";
 import { assertReviewedMigration, reviewState } from "../scripts/review-state.js";
 
-test("only the independently reviewed initial migration is eligible", () => assertReviewedMigration());
+test("the application plan preserves the independently reviewed foundation", () => {
+  assert.deepEqual(assertReviewedMigration().slice(0, 1), assertReviewedMigration("foundation"));
+  assert.equal(assertReviewedMigration().length, 2);
+});
+test("the explicit F02.01 plan preserves F01 and pins the additive migration", () => {
+  const foundation = assertReviewedMigration("foundation");
+  const spike = assertReviewedMigration("spike");
+  assert.deepEqual(spike.slice(0, 1), foundation);
+  assert.equal(spike.length, 2);
+});
 
 for (const scenario of ["fresh", "unexpected-schema", "unexpected-relation", "runtime-ddl", "public-grant", "unsafe-defaults"]) {
   test(`fresh acceptance gate: ${scenario}`, async () => {

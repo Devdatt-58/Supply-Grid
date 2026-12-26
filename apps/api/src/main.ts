@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { configureApp } from './config/configure-app';
 import type { ApiEnvironment } from './config/env.schema';
 import { ApplicationLogger, logger } from './http/logger';
+import { mountAuth } from './modules/auth/auth.module';
 
 export async function bootstrap(): Promise<INestApplication> {
   const { AppModule } = await import('./app.module.js');
@@ -13,6 +14,7 @@ export async function bootstrap(): Promise<INestApplication> {
     const port = config.getOrThrow('APP_PORT', { infer: true });
 
     configureApp(app, config.getOrThrow('NODE_ENV', { infer: true }));
+    await mountAuth(app, config);
     app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
     await app.listen(port);
     return app;

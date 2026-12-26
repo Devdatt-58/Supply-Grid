@@ -37,10 +37,13 @@ test("owner-approved isolated test database lifecycle", async (context) => {
     });
     assert.equal(passed, true, "Stopped after failed acceptance gate.");
   };
-  assertReviewedMigration();
   assert.equal(process.env.SUPPLYGRID_TEST_LIFECYCLE_APPROVED, "yes", "Explicit owner approval flag is required.");
   const fresh = process.env.SUPPLYGRID_EXPECT_FRESH;
   assert.ok(fresh === "yes" || fresh === "no", "Declare whether a genuinely fresh test database is expected.");
+  const spike = process.env.SUPPLYGRID_F02_SPIKE === "yes";
+  if (spike) assert.equal(fresh, "yes", "F02.01 requires a fresh disposable test database.");
+  const plan = spike ? "spike" : "application";
+  assertReviewedMigration(plan);
   const env = environment(false);
   const runtimeEnv = environment(true);
   lifecycleConfig("test", env);
@@ -60,17 +63,17 @@ test("owner-approved isolated test database lifecycle", async (context) => {
   }
   try {
     await withLocalClient("test", env, async (client) => {
-      await step("migration application and rerun preserve one matching history record", async () => {
+      await step("migration application and rerun preserve the reviewed history", async () => {
         assert.equal((await client.query("SELECT pg_try_advisory_lock(71010808) AS locked")).rows[0]?.locked, true);
         try {
-          await reviewState(client, "test", fresh === "yes");
-          await applyMigrations(client, "test");
-          await reviewState(client, "test", false);
+          if (fresh === "yes") await reviewState(client, "test", true);
+          await applyMigrations(client, "test", spike);
+          await reviewState(client, "test", false, undefined, plan);
         } finally { await client.query("SELECT pg_advisory_unlock(71010808)"); }
         const first = await client.query("SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id");
-        assert.equal(first.rows.length, 1);
-        await applyMigrations(client, "test");
-        await reviewState(client, "test", false);
+        assert.equal(first.rows.length, 2);
+        await applyMigrations(client, "test", spike);
+        await reviewState(client, "test", false, undefined, plan);
         assert.deepEqual((await client.query("SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY id")).rows, first.rows);
       });
       await step("application and migration objects belong to the test migrator", async () => {
@@ -104,7 +107,7 @@ test("owner-approved isolated test database lifecycle", async (context) => {
               const held = await other.query<{ locked: boolean }>(holder === "migration"
                 ? "SELECT pg_try_advisory_lock(71010808) AS locked" : "SELECT pg_try_advisory_xact_lock(71010808) AS locked");
               assert.equal(held.rows[0]?.locked, true);
-              await assert.rejects(applyMigrations(client, "test"), { message: "Another database lifecycle operation is active." });
+              await assert.rejects(applyMigrations(client, "test", spike), { message: "Another database lifecycle operation is active." });
               await expectFixtureContention("seed");
               await expectFixtureContention("reset");
             } finally {

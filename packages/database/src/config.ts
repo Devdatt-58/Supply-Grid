@@ -2,8 +2,9 @@ import { openSync, readSync, closeSync, fstatSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { isIP } from "node:net";
 import { TextDecoder } from "node:util";
+import { lifecycleConfig } from "./scripts/target-guard.js";
 
-type DatabaseRole = "supplygrid_app" | "supplygrid_migrator";
+type DatabaseRole = "supplygrid_app" | "supplygrid_migrator" | "supplygrid_test_runtime";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export interface ConnectionConfig {
@@ -17,6 +18,16 @@ export interface ConnectionConfig {
 export type DatabaseConfig = ConnectionConfig & {
   readonly user: "supplygrid_app";
 };
+
+export type TestDatabaseConfig = ReturnType<typeof loadTestDatabaseConfig>;
+
+export function loadTestDatabaseConfig(env: Environment) {
+  const config = lifecycleConfig("test", env, true);
+  if (config.user !== "supplygrid_test_runtime" || config.database !== "supplygrid_test") {
+    throw new Error("Invalid test database identity.");
+  }
+  return Object.freeze({ ...config, user: config.user, database: config.database });
+}
 
 // Revalidate at the factory boundary, including JavaScript callers.
 export function validateConnectionConfig<R extends DatabaseRole>(

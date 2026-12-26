@@ -1,6 +1,6 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createDatabaseClient, type Database, type DatabaseClient } from '@supplygrid/database';
+import { createDatabaseClient, createTestDatabaseClient, type Database, type DatabaseClient } from '@supplygrid/database';
 import type { ApiEnvironment } from '../../config/env.schema';
 
 @Injectable()
@@ -9,7 +9,10 @@ export class DatabaseService implements OnApplicationShutdown {
   private closing?: Promise<void>;
 
   constructor(config: ConfigService<ApiEnvironment>) {
-    this.client = createDatabaseClient(config.getOrThrow('DATABASE', { infer: true }));
+    const database = config.getOrThrow('DATABASE', { infer: true });
+    this.client = database.user === 'supplygrid_test_runtime'
+      ? createTestDatabaseClient(database, config.get('NODE_ENV', { infer: true }))
+      : createDatabaseClient(database);
   }
 
   get db(): Database {

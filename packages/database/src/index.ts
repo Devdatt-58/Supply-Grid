@@ -1,2 +1,3 @@
-export { loadDatabaseConfig, type DatabaseConfig } from "./config.js";
-export { createDatabaseClient, type Database, type DatabaseClient } from "./client.js";
+export { loadDatabaseConfig, loadTestDatabaseConfig, type DatabaseConfig, type TestDatabaseConfig } from "./config.js";
+export { createDatabaseClient, createTestDatabaseClient, type Database, type DatabaseClient } from "./client.js";
+export { claimVerificationEmail } from "./auth-cooldown.js";

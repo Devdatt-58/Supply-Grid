@@ -4,6 +4,7 @@ import {
   requestIdHeader,
   requestIdSchema,
   unavailableSchema,
+  authSuccessSchema,
   type ApiErrorCode,
 } from "@supplygrid/contracts";
 
@@ -82,6 +83,28 @@ export async function requestApi<T>(
   const result = schema.safeParse(body);
   if (!result.success) throw new ApiClientError("invalid-response", response.status, undefined, requestId);
   return result.data;
+}
+
+export class AuthRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super("The authentication request failed.");
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export async function submitAuth(path: string, values: object): Promise<void> {
+  const { response, body } = await apiFetch(`/api/v1/auth/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(values),
+  });
+  if (response.ok && authSuccessSchema.safeParse(body).success) return;
+  const code = body && typeof body === "object" && "code" in body && typeof body.code === "string" ? body.code : "";
+  throw new AuthRequestError(response.status, code);
 }
 
 export type ServiceStatus = { database: "ready" | "unavailable" };

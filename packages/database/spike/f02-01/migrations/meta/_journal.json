@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797739329298,
+      "tag": "0000_initial_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797827735042,
+      "tag": "0001_f02_01_spike_auth",
+      "breakpoints": true
+    }
+  ]
+}

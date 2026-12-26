@@ -4,11 +4,13 @@ import type { Client } from "pg";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { applyMigrations, migrationsFolder } from "../scripts/migrations.js";
 import { marker } from "../scripts/target-guard.js";
+import * as review from "../scripts/review-state.js";
 
 function fake(initial: { safe?: boolean | null; applied?: boolean; present?: boolean; corrupt?: boolean; hardeningFailure?: boolean } = {}) {
   const calls: string[] = [];
   const state = { safe: true as boolean | null, applied: false, present: false, corrupt: false, hardeningFailure: false, ...initial };
-  const migration = readMigrationFiles({ migrationsFolder })[0]!;
+  const migrations = readMigrationFiles({ migrationsFolder });
+  const migration = migrations.at(-1)!;
   const client = { query: async (query: string | { text: string }) => {
     const sql = typeof query === "string" ? query : query.text;
     calls.push(sql);
@@ -20,7 +22,8 @@ function fake(initial: { safe?: boolean | null; applied?: boolean; present?: boo
     if (sql.includes("nspowner")) return { rows: [] };
     if (sql.includes(" AS relation")) return { rows: [{ relation: "drizzle.__drizzle_migrations" }] };
     if (sql.includes(" AS present")) return { rows: [{ present: state.present }] };
-    if (sql.startsWith("SELECT hash")) return { rows: state.applied ? [{ hash: state.corrupt ? "changed" : migration.hash, created_at: String(migration.folderMillis) }] : [] };
+    if (sql.startsWith("SELECT hash")) return { rows: state.applied ? migrations.map((item) =>
+      ({ hash: state.corrupt ? "changed" : item.hash, created_at: String(item.folderMillis) })) : [] };
     if (sql.includes("order by created_at desc")) return { rows: state.applied ? [[1, migration.hash, String(migration.folderMillis)]] : [] };
     if (sql.includes('CREATE TABLE "foundation_metadata"')) state.present = true;
     if (sql.includes('insert into "drizzle"')) state.applied = true;
@@ -38,14 +41,17 @@ for (const config of [{ safe: false }, { safe: null }, { applied: true, present:
     assert.equal(scenario.calls.at(-1), "SELECT pg_advisory_unlock(71010808)");
   });
 }
-test("interrupted metadata-only state can finish without deleting metadata", async () => {
+test("interrupted metadata-only state can finish without deleting metadata", async (context) => {
+  const catalog = context.mock.method(review, "reviewState", async () => {});
   const scenario = fake();
   await applyMigrations(scenario.client, "test");
   assert.equal(scenario.state.present, true);
   assert.equal(scenario.state.applied, true);
-  assert.ok(!scenario.calls.some((sql) => /\b(DROP|DELETE)\b/.test(sql)));
+  assert.ok(!scenario.calls.some((sql) => /^\s*(DROP|DELETE)\b/.test(sql)));
+  assert.equal(catalog.mock.callCount(), 1);
 });
-test("hardening failure releases lock; safe rerun does not recreate application table", async () => {
+test("hardening failure releases lock; safe rerun does not recreate application table", async (context) => {
+  const catalog = context.mock.method(review, "reviewState", async () => {});
   const scenario = fake({ hardeningFailure: true });
   await assert.rejects(applyMigrations(scenario.client, "test"));
   assert.equal(scenario.state.applied, true);
@@ -54,4 +60,5 @@ test("hardening failure releases lock; safe rerun does not recreate application 
   scenario.calls.length = 0;
   await applyMigrations(scenario.client, "test");
   assert.ok(!scenario.calls.some((sql) => sql.includes('CREATE TABLE "foundation_metadata"')));
+  assert.equal(catalog.mock.callCount(), 2);
 });

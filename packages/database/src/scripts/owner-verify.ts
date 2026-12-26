@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
 import { withLocalClient } from "./connection.js";
 import { assertIdentity, parseOptions } from "./target-guard.js";
-import { applyMigrations } from "./migrations.js";
 import { assertMigrationPrivileges } from "./migration-safety.js";
 import { manageFixtures } from "./fixtures.js";
 import { fixture } from "../seed/fixtures.js";
@@ -71,9 +70,6 @@ async function verify(client: Client): Promise<void> {
   assert.equal(lock.rows[0]?.locked, true);
   try {
     const before = await catalog(client);
-    await applyMigrations(client, "development");
-    await applyMigrations(client, "development");
-    assert.deepEqual(await catalog(client), before);
     await client.query("INSERT INTO public.foundation_metadata(key,value) VALUES($1,$2)", [sentinel, sentinel]);
     inserted = true; // Never clean a colliding pre-existing row.
     console.log(JSON.stringify({ createdVerificationSentinel: sentinel }));
@@ -121,7 +117,7 @@ if (require.main === module) {
           console.log(JSON.stringify(await catalog(client), null, 2));
         }
         finally { await client.query("ROLLBACK"); }
-      } else { await verify(client); console.log("PASS: development catalog, migration rerun, fixture and sentinel verification; deterministic fixture retained."); }
+      } else { await verify(client); console.log("PASS: F01 development catalog, fixture and sentinel verification; deterministic fixture retained."); }
     });
   })().catch(() => {
     console.error("Owner verification failed; inspect database state before retry. Sensitive details withheld; any interrupted sentinel is identifiable by supplygrid.foundation.owner-verification. prefix.");

@@ -11,6 +11,18 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       }
+    },
+    "./f02-spike-auth": {
+      "node": {
+        "types": "./dist/schema/f02-spike-auth.d.ts",
+        "default": "./dist/schema/f02-spike-auth.js"
+      }
+    },
+    "./auth-schema": {
+      "node": {
+        "types": "./dist/schema/auth.d.ts",
+        "default": "./dist/schema/auth.js"
+      }
     }
   },
   "files": ["dist"],

@@ -21,6 +21,7 @@ export default function config(phase: string): NextConfig {
   }
   return {
     ...nextConfig,
+    allowedDevOrigins: ["127.0.0.1", "[::1]"],
     async rewrites() {
       return [{ source: "/api/v1/:path*", destination: `${origin.origin}/api/v1/:path*` }];
     },

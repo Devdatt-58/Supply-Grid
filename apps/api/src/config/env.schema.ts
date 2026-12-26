@@ -1,9 +1,11 @@
-import { loadDatabaseConfig, type DatabaseConfig } from '@supplygrid/database';
+import { loadDatabaseConfig, loadTestDatabaseConfig, type DatabaseConfig, type TestDatabaseConfig } from '@supplygrid/database';
+import { loadAuthConfig, type AuthConfig } from '../modules/auth/auth-config';
 
 export interface ApiEnvironment {
   NODE_ENV: 'development' | 'test' | 'production';
   APP_PORT: number;
-  DATABASE: DatabaseConfig;
+  DATABASE: DatabaseConfig | TestDatabaseConfig;
+  AUTH?: AuthConfig;
 }
 
 export function validateEnvironment(input: Record<string, unknown>): ApiEnvironment {
@@ -20,10 +22,22 @@ export function validateEnvironment(input: Record<string, unknown>): ApiEnvironm
     throw new Error('Invalid APP_PORT. Expected a decimal integer from 1 through 65535.');
   }
 
+  const auth = loadAuthConfig(input, mode);
+  const authEnvironment = auth ? { AUTH: auth } : {};
+  const isolatedSpike = input.SUPPLYGRID_F02_SPIKE === 'yes';
+  if (isolatedSpike && auth) throw new Error('The isolated spike and application authentication cannot run together.');
+  if (isolatedSpike || input.SUPPLYGRID_F02_TEST_DATABASE === 'yes') {
+    const testDatabaseEnvironment = Object.fromEntries(Object.entries(input)
+      .filter(([key]) => /^(?:PG|DATABASE|MIGRATION_DB|TEST_DATABASE|TEST_MIGRATION_DB)/i.test(key))
+      .map(([key, value]) => [key, typeof value === 'string' ? value : undefined]));
+    const database = loadTestDatabaseConfig({ ...testDatabaseEnvironment, NODE_ENV: mode });
+    return { NODE_ENV: mode, APP_PORT: port, DATABASE: database, ...authEnvironment };
+  }
+
   const databaseEnvironment = Object.fromEntries(
     ['DATABASE_HOST', 'DATABASE_PORT', 'DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD_FILE']
       .map((key) => [key, typeof input[key] === 'string' ? input[key] : undefined]),
   );
   const database = loadDatabaseConfig(databaseEnvironment);
-  return { NODE_ENV: mode, APP_PORT: port, DATABASE: database };
+  return { NODE_ENV: mode, APP_PORT: port, DATABASE: database, ...authEnvironment };
 }

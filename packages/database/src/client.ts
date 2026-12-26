@@ -1,6 +1,8 @@
 import { Pool } from "pg";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { readPasswordFile, validateConnectionConfig, type DatabaseConfig } from "./config.js";
+import { loadTestDatabaseConfig, readPasswordFile, validateConnectionConfig, type ConnectionConfig, type DatabaseConfig,
+  type TestDatabaseConfig } from "./config.js";
+import { assertLifecyclePasswordFile } from "./scripts/connection.js";
 import * as schema from "./schema/index.js";
 import { createReadinessCheck } from "./readiness.js";
 
@@ -14,7 +16,23 @@ export interface DatabaseClient {
 }
 
 export function createDatabaseClient(config: DatabaseConfig): DatabaseClient {
-  const validated = validateConnectionConfig(config, "supplygrid_app");
+  return openDatabaseClient(validateConnectionConfig(config, "supplygrid_app"));
+}
+
+export function createTestDatabaseClient(config: TestDatabaseConfig, mode: string | undefined): DatabaseClient {
+  const validated = loadTestDatabaseConfig({
+    NODE_ENV: mode,
+    TEST_DATABASE_HOST: config.host,
+    TEST_DATABASE_PORT: String(config.port),
+    TEST_DATABASE_NAME: config.database,
+    TEST_DATABASE_USER: config.user,
+    TEST_DATABASE_PASSWORD_FILE: config.passwordFile,
+  });
+  assertLifecyclePasswordFile(validated.passwordFile);
+  return openDatabaseClient(validated);
+}
+
+function openDatabaseClient(validated: ConnectionConfig): DatabaseClient {
   const pool = new Pool({
     host: validated.host,
     port: validated.port,

@@ -1,13 +1,17 @@
-import { resolve } from "node:path";
 import type { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { assertIdentity, targets, type Target } from "./target-guard.js";
 import { assertMigrationPrivileges } from "./migration-safety.js";
+import { assertReviewedMigration, migrationsFolder, spikeMigrationsFolder } from "./reviewed-files.js";
+import { reviewState } from "./review-state.js";
 
-export const migrationsFolder = resolve(__dirname, "../../migrations");
-export async function applyMigrations(client: Client, target: Target): Promise<void> {
+export { migrationsFolder } from "./reviewed-files.js";
+export async function applyMigrations(client: Client, target: Target, spike = false): Promise<void> {
+  if (spike && target !== "test") throw new Error("F02.01 requires the test target.");
+  assertReviewedMigration(spike ? "spike" : "application");
+  const folder = spike ? spikeMigrationsFolder : migrationsFolder;
   await assertIdentity(client, target);
   const locked = await client.query<{ locked: boolean }>("SELECT pg_try_advisory_lock(71010808) AS locked");
   if (locked.rows[0]?.locked !== true) throw new Error("Another database lifecycle operation is active.");
@@ -21,7 +25,7 @@ export async function applyMigrations(client: Client, target: Target): Promise<v
     if (owners.rows.some((row) => row.owner !== targets[target].migrator)) throw new Error("Incompatible migration object ownership.");
     await client.query("SET search_path = public, pg_catalog");
     // Drizzle uses the newest timestamp, not a full hash consistency check.
-    const files = readMigrationFiles({ migrationsFolder });
+    const files = readMigrationFiles({ migrationsFolder: folder });
     const exists = await client.query<{ relation: string | null }>("SELECT to_regclass('drizzle.__drizzle_migrations')::text AS relation");
     let applied = 0;
     if (exists.rows[0]?.relation) {
@@ -36,7 +40,14 @@ export async function applyMigrations(client: Client, target: Target): Promise<v
     if (foundation.rows.length !== 1 || foundation.rows[0]?.present !== (applied > 0)) {
       throw new Error("Foundation object/history mismatch; owner review required.");
     }
-    await migrate(drizzle(client), { migrationsFolder, migrationsSchema: "drizzle", migrationsTable: "__drizzle_migrations" });
+    if (spike || applied > 0) await reviewState(client, target, applied === 0, undefined,
+      applied < files.length ? "foundation" : spike ? "spike" : "application");
+    if (!spike && applied === 0) {
+      const unexpected = await client.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relname IN ('accounts','auth_rate_limits','sessions','users','verifications')`);
+      if (unexpected.rows.length) throw new Error("Authentication objects exist without reviewed history.");
+    }
+    await migrate(drizzle(client), { migrationsFolder: folder, migrationsSchema: "drizzle", migrationsTable: "__drizzle_migrations" });
     // New objects default to owner-only; explicitly preserve that policy.
     // API readiness uses SELECT 1 and requires no table grant.
     await client.query("REVOKE ALL ON SCHEMA drizzle FROM PUBLIC");
@@ -49,6 +60,7 @@ export async function applyMigrations(client: Client, target: Target): Promise<v
     await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA drizzle FROM "${runtime}", PUBLIC`);
     await client.query(`REVOKE ALL ON TABLE public.foundation_metadata FROM "${runtime}"`);
     await assertMigrationPrivileges(client, target);
+    await reviewState(client, target, false, undefined, spike ? "spike" : "application");
   } finally {
     await client.query("SELECT pg_advisory_unlock(71010808)");
   }
