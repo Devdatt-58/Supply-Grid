@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/organizations/accept-invitation", headers: [
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "Cache-Control", value: "private, no-store" },
+    ] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -2,34 +2,47 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { ChevronDown, ClipboardList, LayoutDashboard, Settings2 } from "lucide-react";
-import { DropdownMenu } from "radix-ui";
+import { useEffect, useState } from "react";
+import { ChevronDown, ClipboardList, LayoutDashboard, Menu, Settings2, Users, type LucideIcon } from "lucide-react";
+import { Dialog, DropdownMenu } from "radix-ui";
 import type { OrganizationProfile } from "@supplygrid/contracts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/status-state";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { SignOut } from "@/features/auth/components/sign-out";
+import { EmployeeView, type EmployeeRoute } from "@/features/employees/employee-view";
 import { BusinessSettings } from "./business-settings";
 import { fetchWorkspace, fetchWorkspaces, workspaceDataKey, workspaceError, workspaceListKey } from "./organization-api";
 import { organizationsPath } from "./organization-selector";
 import { WorkspaceBoundary } from "./workspace-boundary";
 import { panelClass } from "./workspace-fields";
 
-type Page = "dashboard" | "resume" | "settings";
+type Page = "dashboard" | "resume" | "settings" | "employees";
 type Identity = { id: string; slug: string; viewer: string };
+type WorkspaceRoute = { page: Page; path: string; label: string; icon: LucideIcon };
+type WorkspaceNavigation = { workspace: OrganizationProfile; viewer: string; page: Page; routes: WorkspaceRoute[] };
+const desktopViewport = "(min-width: 901px)";
 
-const titles: Record<Page, string> = { dashboard: "Workspace overview", resume: "Resume setup", settings: "Business settings" };
+const titles: Record<Page, string> = {
+  dashboard: "Workspace overview", resume: "Resume setup", settings: "Business settings", employees: "Employees",
+};
+const employeeTitles = {
+  list: "Employees", detail: "Employee details", invite: "Invite employee",
+  invitations: "Pending invitations", roles: "Roles & permissions",
+};
 const profilePath = "/settings/profile";
 
-export function WorkspaceView({ identity, page }: { identity: Identity; page: Page }) {
-  return <WorkspaceBoundary key={identity.id}><WorkspaceContent identity={identity} page={page} /></WorkspaceBoundary>;
+type WorkspaceProps = { identity: Identity; page: Page; employeeRoute?: EmployeeRoute };
+
+export function WorkspaceView(props: WorkspaceProps) {
+  return <WorkspaceBoundary key={props.identity.id}><WorkspaceContent {...props} /></WorkspaceBoundary>;
 }
 
-function WorkspaceContent({ identity, page }: { identity: Identity; page: Page }) {
+function WorkspaceContent({ identity, page, employeeRoute }: WorkspaceProps) {
   const workspace = useQuery({
     queryKey: workspaceDataKey(identity.viewer, identity.id),
     queryFn: ({ signal }) => fetchWorkspace(identity.id, signal),
-    refetchOnMount: "always", retry: false,
+    refetchOnMount: "always", refetchInterval: 15_000, retry: false,
   });
   if (workspace.isError || !workspace.isFetchedAfterMount || !workspace.data) {
     return <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl space-y-4 p-6">
@@ -42,37 +55,29 @@ function WorkspaceContent({ identity, page }: { identity: Identity; page: Page }
   }
   const data = workspace.data;
   const base = `/${identity.slug}`;
-  const routes = [
+  const title = employeeRoute ? employeeTitles[employeeRoute.view] : titles[page];
+  const routes: WorkspaceRoute[] = [
     { page: "dashboard", path: `${base}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
     { page: "resume", path: `${base}/onboarding/resume`, label: "Resume setup", icon: ClipboardList },
-    ...(data.isOwner ? [{ page: "settings", path: `${base}/settings/business`, label: "Business settings", icon: Settings2 }] : []),
+    ...(data.permissions.includes("member:read") ? [{ page: "employees" as const, path: `${base}/employees`, label: "Employees", icon: Users }] : []),
+    ...(data.isOwner ? [{ page: "settings" as const, path: `${base}/settings/business`, label: "Business settings", icon: Settings2 }] : []),
   ];
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[235px_minmax(0,1fr)]">
+    <div className="min-h-dvh min-[901px]:grid min-[901px]:grid-cols-[235px_minmax(0,1fr)]">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2">Skip to content</a>
-      <aside className="border-b border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground md:border-e md:border-b-0 md:py-5">
-        <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 md:block">
-          <div className="my-1 flex items-center gap-2.5 px-2 text-lg font-bold md:mb-5">
-            <span aria-hidden="true" className="grid size-8 shrink-0 grid-cols-2 gap-0.5 rounded-md bg-emerald-700 p-1.5">
-              <span className="rounded-[2px] bg-white" /><span className="rounded-[2px] bg-white" />
-              <span className="rounded-[2px] bg-white" /><span className="rounded-[2px] bg-white" />
-            </span>
-            SupplyGrid
-          </div>
+      <aside id="workspace-sidebar" className="hidden border-e border-sidebar-border bg-sidebar px-3 py-5 text-sidebar-foreground min-[901px]:block">
+        <div className="mb-4 min-w-0">
+          <WorkspaceBrand />
           <WorkspacePicker current={data} viewer={identity.viewer} />
         </div>
-        <nav aria-label="Workspace navigation" className="flex flex-wrap gap-1 md:grid">
-          {routes.map(({ page: route, path, label, icon: Icon }) => (
-            <a key={path} href={path} aria-current={page === route ? "page" : undefined}
-              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-muted aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground">
-              <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
-            </a>
-          ))}
-        </nav>
+        <WorkspaceLinks page={page} routes={routes} />
       </aside>
       <div className="min-w-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-7">
-          <p className="min-w-0 wrap-anywhere text-sm text-muted-foreground">{data.name} <span aria-hidden="true">/</span> {titles[page]}</p>
+          <div className="flex min-w-0 items-center gap-3">
+            <WorkspaceDrawer workspace={data} viewer={identity.viewer} page={page} routes={routes} revalidating={workspace.isFetching} />
+            <p className="min-w-0 wrap-anywhere text-sm text-muted-foreground">{data.name} <span aria-hidden="true">/</span> {title}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <ThemeSwitcher />
             <Button variant="ghost" asChild><Link href={profilePath} prefetch={false}>My account</Link></Button>
@@ -81,12 +86,13 @@ function WorkspaceContent({ identity, page }: { identity: Identity; page: Page }
         </header>
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-7">
           <div className="space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{titles[page]}</h1>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
             {page === "resume" && <p className="text-sm text-muted-foreground">Continue from your last completed step.</p>}
           </div>
           {page === "settings" && (data.isOwner ? <BusinessSettings id={identity.id} viewer={identity.viewer} />
             : <ErrorState title="Settings unavailable" description="Only the workspace owner can manage business settings." />)}
           {page === "resume" && <OnboardingProgress workspace={data} />}
+          {employeeRoute && <EmployeeView workspace={data} viewer={identity.viewer} route={employeeRoute} />}
           {page === "dashboard" && (
             <section className={panelClass} aria-label="Workspace status">
               <h2 className="wrap-anywhere text-lg font-semibold">{data.name}</h2>
@@ -100,15 +106,105 @@ function WorkspaceContent({ identity, page }: { identity: Identity; page: Page }
   );
 }
 
-function WorkspacePicker({ current, viewer }: { current: OrganizationProfile; viewer: string }) {
+function WorkspaceBrand() {
+  return <div className="mt-1 mb-5 flex items-center gap-2.5 px-2 text-lg font-bold">
+    <span aria-hidden="true" className="grid size-8 shrink-0 grid-cols-2 gap-0.5 rounded-md bg-emerald-700 p-1.5">
+      <span className="rounded-[2px] bg-white" /><span className="rounded-[2px] bg-white" />
+      <span className="rounded-[2px] bg-white" /><span className="rounded-[2px] bg-white" />
+    </span>
+    SupplyGrid
+  </div>;
+}
+
+function WorkspaceLinks({ page, routes, onNavigate }: Pick<WorkspaceNavigation, "page" | "routes"> & { onNavigate?: () => void }) {
+  const links = (items: WorkspaceRoute[]) => items.map(({ page: route, path, label, icon: Icon }) => (
+    <a key={path} href={path} onClick={onNavigate} aria-current={page === route ? "page" : undefined}
+      className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-muted aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground">
+      <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
+    </a>
+  ));
+  const administration = routes.filter(({ page }) => page === "employees" || page === "settings");
+  const groupClass = "px-3 pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase";
+  return <nav aria-label="Workspace navigation" className="grid gap-1">
+    {onNavigate ? <>
+      <p className={groupClass}>Overview</p>
+      {links(routes.filter(({ page }) => page === "dashboard" || page === "resume"))}
+      {administration.length > 0 && <>
+        <p className={groupClass}>Administration</p>
+        {links(administration)}
+      </>}
+    </> : links(routes)}
+  </nav>;
+}
+
+function WorkspaceDrawer({ workspace, viewer, page, routes, revalidating }: WorkspaceNavigation & { revalidating: boolean }) {
+  const access = `${workspace.id}:${workspace.isOwner}:${workspace.permissions.join(",")}`;
+  const [drawer, setDrawer] = useState({ access, open: false });
+  const [portal, setPortal] = useState<HTMLDivElement | null>(null);
+  if (drawer.access !== access) setDrawer({ access, open: false });
+  const setOpen = (open: boolean) => setDrawer({ access, open });
+  const visibility = revalidating ? { visibility: "hidden" as const } : undefined;
+
+  useEffect(() => {
+    const desktop = window.matchMedia(desktopViewport);
+    const close = () => setDrawer((previous) => previous.open ? { ...previous, open: false } : previous);
+    const closeOnDesktop = () => { if (desktop.matches) close(); };
+    desktop.addEventListener("change", closeOnDesktop);
+    document.addEventListener("visibilitychange", close);
+    return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      document.removeEventListener("visibilitychange", close);
+    };
+  }, []);
+
+  return <Dialog.Root open={drawer.open && drawer.access === access} onOpenChange={setOpen}>
+    <Dialog.Trigger asChild>
+      <Button type="button" variant="outline" size="icon" className="min-[901px]:hidden" aria-label="Open navigation" disabled={revalidating}>
+        <Menu aria-hidden="true" />
+      </Button>
+    </Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 min-[901px]:hidden" style={visibility} />
+      <Dialog.Content ref={setPortal} aria-modal="true" aria-describedby={undefined} style={visibility}
+        className="fixed inset-y-0 start-0 z-50 h-dvh w-[min(260px,100vw)] overflow-y-auto overscroll-contain border-e border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground shadow-lg min-[901px]:hidden"
+        onOpenAutoFocus={(event) => {
+          const firstLink = (event.target as HTMLElement).querySelector<HTMLElement>("nav a");
+          if (!firstLink) return;
+          event.preventDefault();
+          firstLink.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!window.matchMedia(desktopViewport).matches) return;
+          event.preventDefault();
+          const desktopLink = document.querySelector<HTMLElement>("#workspace-sidebar a[aria-current='page']");
+          desktopLink?.focus();
+        }}>
+        <Dialog.Title className="sr-only">Workspace menu</Dialog.Title>
+        <WorkspaceBrand />
+        <WorkspacePicker current={workspace} viewer={viewer} drawerPortal={portal} onNavigate={() => setOpen(false)} />
+        <Dialog.Close asChild>
+          <Button type="button" variant="outline" className="my-3">Close navigation</Button>
+        </Dialog.Close>
+        <WorkspaceLinks page={page} routes={routes} onNavigate={() => setOpen(false)} />
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
+}
+
+function WorkspacePicker({ current, viewer, drawerPortal, onNavigate }: {
+  current: OrganizationProfile; viewer: string; drawerPortal?: HTMLDivElement | null; onNavigate?: () => void;
+}) {
   const choices = useQuery({
     queryKey: workspaceListKey(viewer), queryFn: ({ signal }) => fetchWorkspaces(signal),
     refetchOnMount: "always", retry: false,
   });
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root modal={!onNavigate}>
       <DropdownMenu.Trigger asChild>
-        <Button variant="outline" className="h-auto max-w-full justify-between gap-2 p-2 text-start md:w-full" aria-label="Switch workspace">
+        <Button variant="outline" className="h-auto w-full justify-between gap-2 p-2 text-start" aria-label="Switch workspace">
+          {onNavigate && <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-md bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground">
+            {current.name.split(/\s+/, 2).map((word) => Array.from(word)[0]).join("").toUpperCase()}
+          </span>}
           <span className="grid min-w-0 flex-1">
             <span className="truncate">{current.name}</span>
             <span className="text-xs text-muted-foreground">{current.isOwner ? "Owner" : "Member"}</span>
@@ -116,18 +212,18 @@ function WorkspacePicker({ current, viewer }: { current: OrganizationProfile; vi
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
+      <DropdownMenu.Portal container={drawerPortal}>
         <DropdownMenu.Content align="start" sideOffset={5} className="z-50 max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] w-60 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-lg">
           <DropdownMenu.Label className="px-2 py-1 text-xs text-muted-foreground">Workspaces</DropdownMenu.Label>
           {choices.isError ? <DropdownMenu.Label className="px-2 py-1 text-sm text-destructive">Workspace list unavailable</DropdownMenu.Label>
             : !choices.data || !choices.isFetchedAfterMount ? <DropdownMenu.Label className="px-2 py-1 text-sm">Loading workspaces…</DropdownMenu.Label>
             : choices.data.map((item) => (
-              <DropdownMenu.Item asChild key={item.id} className="block cursor-pointer rounded-sm px-2 py-1.5 text-sm wrap-anywhere outline-none data-highlighted:bg-accent">
+              <DropdownMenu.Item asChild key={item.id} onSelect={onNavigate} className="block cursor-pointer rounded-sm px-2 py-1.5 text-sm wrap-anywhere outline-none data-highlighted:bg-accent">
                 <a href={`/${item.slug}/${item.setupComplete ? "dashboard" : "onboarding/resume"}`} aria-current={item.id === current.id ? "true" : undefined}>{item.name}</a>
               </DropdownMenu.Item>
             ))}
           <DropdownMenu.Separator className="my-1 border-t border-border" />
-          <DropdownMenu.Item asChild className="block rounded-sm px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent">
+          <DropdownMenu.Item asChild onSelect={onNavigate} className="block rounded-sm px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent">
             <a href={organizationsPath}>Choose a workspace</a>
           </DropdownMenu.Item>
         </DropdownMenu.Content>
@@ -158,6 +254,8 @@ function OnboardingProgress({ workspace }: { workspace: OrganizationProfile }) {
           </li>
         ))}
       </ol>
+      {!workspace.onboarding.employees && workspace.permissions.includes("invitation:create") &&
+        <Button asChild className="mt-3"><a href={`/${workspace.slug}/employees/invite`}>Invite your team</a></Button>}
       <p className="mt-3 text-sm text-muted-foreground">Pending steps become available as their features are released.</p>
     </section>
   );
