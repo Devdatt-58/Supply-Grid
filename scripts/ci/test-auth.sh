@@ -49,3 +49,4 @@ export NODE_ENV=test AUTH_TEST_API_ORIGIN="$origin" AUTH_TEST_PUBLIC_ORIGIN="$or
 export AUTH_TEST_OUTBOX="$scratch/f02-mail" AUTH_TEST_LOG_FILE="$scratch/api.log"
 pnpm test:auth:integration
 pnpm test:organizations:integration
+pnpm test:employees:integration
