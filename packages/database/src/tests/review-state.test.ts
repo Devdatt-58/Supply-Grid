@@ -8,7 +8,8 @@ test("the application plan preserves the independently reviewed foundation", () 
   assert.deepEqual(assertReviewedMigration().slice(0, 2), assertReviewedMigration("auth"));
   assert.deepEqual(assertReviewedMigration().slice(0, 4), assertReviewedMigration("tenancy-audit"));
   assert.deepEqual(assertReviewedMigration().slice(0, 5), assertReviewedMigration("tenancy-session"));
-  assert.equal(assertReviewedMigration().length, 6);
+  assert.deepEqual(assertReviewedMigration().slice(0, 6), assertReviewedMigration("tenancy"));
+  assert.equal(assertReviewedMigration().length, 7);
 });
 test("the explicit F02.01 plan preserves F01 and pins the additive migration", () => {
   const foundation = assertReviewedMigration("foundation");

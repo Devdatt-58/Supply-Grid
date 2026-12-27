@@ -5,6 +5,7 @@ import { assertIdentity, targets, type Target } from "./target-guard.js";
 import { assertMigrationPrivileges } from "./migration-safety.js";
 import { withLocalClient } from "./connection.js";
 import { assertReviewedMigration, type MigrationPlan } from "./reviewed-files.js";
+import { employeeRelations, reviewEmployeeCatalog } from "./employee-catalog.js";
 
 export { assertReviewedMigration, reviewedHash, reviewedTimestamp } from "./reviewed-files.js";
 
@@ -28,7 +29,8 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   plan: MigrationPlan = "foundation"): Promise<void> {
   stage("reviewed migration files");
   if (plan === "spike" && target !== "test") throw new Error("F02.01 requires the test target.");
-  const actorRevalidates = plan === "application" || plan === "tenancy-session";
+  const hasEmployees = plan === "application";
+  const actorRevalidates = hasEmployees || plan === "tenancy" || plan === "tenancy-session";
   const hasTenants = actorRevalidates || plan === "tenancy-base" || plan === "tenancy-audit";
   const application = hasTenants || plan === "auth";
   const hasAuth = plan !== "foundation";
@@ -69,6 +71,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
     ...(hasAuth ? authRelations.map((name) => `public.${name}`) : []),
     ...(application ? ["public.auth_rate_limits", "public.auth_rate_limits_key_unique", "public.auth_rate_limits_pkey"] : []),
     ...(hasTenants ? tenantRelations.map((name) => `public.${name}`) : []),
+    ...(hasEmployees ? employeeRelations.map((name) => `public.${name}`) : []),
   ].sort());
   assert.ok(relations.rows.every((row) => row.owner === targets[target].migrator));
   if (fresh) return; // No relation means no foundation table or migration history.
@@ -213,6 +216,12 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
       runtime: !["f03_immutable_slug", "f03_actor"].includes(name), unexpected_execute: false,
       actor_revalidates: name === "f03_actor" ? actorRevalidates : null,
     })));
+    const unexpectedDefiners = await client.query(`SELECT n.nspname, p.proname
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname IN ('public', 'drizzle') AND p.prosecdef
+        AND NOT (n.nspname = 'public' AND (left(p.proname, 4) = 'f03_'
+          OR ($1::boolean AND left(p.proname, 4) = 'f04_')))`, [hasEmployees]);
+    assert.deepEqual(unexpectedDefiners.rows, [], "Unexpected security-definer routine");
     const privileges = await client.query(`SELECT
       has_schema_privilege($2, 'public', 'CREATE') AS helper_ddl,
       pg_has_role($1, $2, 'MEMBER') AS runtime_member,
@@ -225,13 +234,17 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
       audit_insert: plan === "tenancy-base", organization_update: plan === "tenancy-base",
     }]);
   }
+  if (hasEmployees) {
+    stage("employee permissions, invitations, routines and RLS");
+    await reviewEmployeeCatalog(client, target);
+  }
 }
 
 if (require.main === module) {
   let stage = "configuration, protected loader and connection identity";
   void (async () => {
     const [target, state, ...extra] = process.argv.slice(2);
-    if ((target !== "test" && target !== "development") || !["fresh", "foundation", "auth", "migrated"].includes(state ?? "") || extra.length) {
+    if ((target !== "test" && target !== "development") || !["fresh", "foundation", "auth", "tenancy", "migrated"].includes(state ?? "") || extra.length) {
       throw new Error("Explicit target and expected state required");
     }
     await withLocalClient(target, process.env, async (client) => {
@@ -240,7 +253,7 @@ if (require.main === module) {
       try {
         assert.equal((await client.query("SELECT pg_try_advisory_xact_lock(71010808) AS locked")).rows[0]?.locked, true);
         await reviewState(client, target, state === "fresh", (name) => { stage = name; },
-          state === "migrated" ? "application" : state === "auth" ? "auth" : "foundation");
+          state === "migrated" ? "application" : state === "tenancy" ? "tenancy" : state === "auth" ? "auth" : "foundation");
       } finally { await client.query("ROLLBACK"); }
     });
     console.log(`PASS: ${target} ${state} reviewed migration/catalog gate; no persistent changes.`);

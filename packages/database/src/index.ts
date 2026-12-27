@@ -2,3 +2,4 @@ export { loadDatabaseConfig, loadTestDatabaseConfig, type DatabaseConfig, type T
 export { createDatabaseClient, createTestDatabaseClient, type Database, type DatabaseClient } from "./client.js";
 export { claimVerificationEmail } from "./auth-cooldown.js";
 export * from "./tenant.js";
+export * from "./employees.js";

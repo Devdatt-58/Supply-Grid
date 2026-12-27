@@ -43,6 +43,13 @@
       "when": 1798317746185,
       "tag": "0005_f03_transfer_session_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798361464853,
+      "tag": "0006_f04_employees",
+      "breakpoints": true
     }
   ]
 }

@@ -33,7 +33,7 @@
     "db:seed": "pnpm run build && node dist/scripts/lifecycle.js seed",
     "db:reset": "pnpm run build && node dist/scripts/lifecycle.js reset",
     "test": "pnpm run build && node --test dist/tests/*.test.js",
-    "test:integration": "pnpm run build && node --test --test-concurrency=1 dist/tests/*.integration.js",
+    "test:integration": "pnpm run build && node --test dist/tests/lifecycle.integration.js && node --test --test-concurrency=1 dist/tests/tenant-isolation.integration.js dist/tests/employee-authorization.integration.js",
     "build": "tsc --project tsconfig.build.json",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --project tsconfig.json --noEmit"
