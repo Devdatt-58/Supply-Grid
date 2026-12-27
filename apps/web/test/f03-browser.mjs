@@ -6,7 +6,7 @@ import { orgs, tenantHttpFixture } from "../../api/test/f03-http-fixtures.mjs";
 import { linkTenantFixtureMember } from "../../../packages/database/dist/tests/tenant-fixtures.js";
 
 test("F03 browser workspace lifecycle and tenant navigation", async () => {
-  const { origin, call, register } = tenantHttpFixture();
+  const { origin, call, register } = tenantHttpFixture({ localAddress: "127.0.0.7" });
   const executablePath = process.env.AUTH_TEST_BROWSER_EXECUTABLE;
   const playwright = process.env.AUTH_TEST_PLAYWRIGHT_MODULE;
   assert.ok(executablePath && playwright);
@@ -70,16 +70,75 @@ test("F03 browser workspace lifecycle and tenant navigation", async () => {
     const a = (await call(orgs + "?slug=" + slugA, { cookie: owner.cookie })).result.data[0];
     await linkTenantFixtureMember(a.id, other.id);
 
-    stage = "dark theme and keyboard workspace selector";
+    stage = "mobile drawer keyboard controls and light theme at 390 pixels";
+    const navigation = page.getByRole("navigation", { name: "Workspace navigation" });
+    const opener = page.getByRole("button", { name: "Open navigation" });
+    const drawer = page.getByRole("dialog", { name: "Workspace menu" });
+    const close = drawer.getByRole("button", { name: "Close navigation" });
+    const picker = drawer.getByRole("button", { name: "Switch workspace" });
+    const focus = (locator) => locator.evaluate((element) => document.activeElement === element);
+    const restoreFocus = async () => {
+      await drawer.waitFor({ state: "hidden" });
+      await page.waitForFunction((trigger) => document.activeElement === trigger, await opener.elementHandle());
+    };
+    assert.equal(await navigation.count(), 0);
+    await opener.press("Enter");
+    await drawer.waitFor();
+    assert.equal(await drawer.getAttribute("aria-modal"), "true");
+    assert.equal(await page.locator('button[aria-label="Open navigation"]').getAttribute("aria-expanded"), "true");
+    const bounds = await drawer.boundingBox();
+    assert.deepEqual(bounds, { x: 0, y: 0, width: 260, height: 844 });
     const theme = page.getByRole("combobox", { name: "Theme" });
+    const dashboard = drawer.getByRole("link", { name: "Dashboard", exact: true });
+    const settings = drawer.getByRole("link", { name: "Business settings", exact: true });
+    assert.equal(await focus(dashboard), true);
+    await picker.focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await focus(settings), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await focus(picker), true);
+    await page.keyboard.press("Escape");
+    await restoreFocus();
     await theme.selectOption("dark");
     await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
-    const picker = page.getByRole("button", { name: "Switch workspace" });
+    await opener.click();
+    assert.equal(await drawer.evaluate((element) => getComputedStyle(element).backgroundColor), "rgb(24, 24, 27)");
+    await close.click();
+    await restoreFocus();
+    await theme.selectOption("light");
+    await opener.click();
+    assert.equal(await drawer.evaluate((element) => getComputedStyle(element).backgroundColor), "rgb(255, 255, 255)");
+    await page.mouse.click(355, 200);
+    await restoreFocus();
+
+    stage = "768, 900 and 901 pixel navigation breakpoints and desktop sidebar";
+    await page.setViewportSize({ width: 768, height: 844 });
+    await opener.click();
+    await drawer.waitFor();
+    await page.setViewportSize({ width: 900, height: 844 });
+    assert.equal(await drawer.isVisible(), true);
+    await page.setViewportSize({ width: 901, height: 844 });
+    await opener.waitFor({ state: "hidden" });
+    await page.locator('[role="dialog"]').waitFor({ state: "detached" });
+    await navigation.waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-current") === "page");
+    await page.setViewportSize({ width: 1280, height: 850 });
+    assert.equal((await navigation.locator("..").boundingBox()).width, 235);
+    assert.equal(await opener.count(), 0);
+    assert.equal(await navigation.getByRole("link", { name: "Resume setup", exact: true }).getAttribute("aria-current"), "page");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await opener.waitFor();
+    assert.equal(await drawer.count(), 0);
+
+    stage = "dark theme and keyboard workspace selector inside the drawer";
+    await theme.selectOption("dark");
+    await opener.click();
     await picker.focus();
     await picker.press("Enter");
-    await page.getByRole("menuitem", { name: nameB, exact: true }).waitFor();
+    await drawer.getByRole("menuitem", { name: nameB, exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Switch workspace");
+    assert.equal(await drawer.isVisible(), true);
 
     let release;
     const hold = new Promise((resolve) => { release = resolve; });
@@ -93,11 +152,13 @@ test("F03 browser workspace lifecycle and tenant navigation", async () => {
       await picker.click();
       await page.getByRole("menuitem", { name: nameB, exact: true }).click();
       await page.getByText("Checking workspace access…").waitFor();
+      assert.equal(await drawer.count(), 0);
       assert.equal(await page.getByText(nameA, { exact: true }).count(), 0);
       stage = "returning to the previous workspace while a response is pending";
       await page.evaluate(() => window.history.back());
       await heading(page, "Resume setup");
-      await page.getByText(nameA, { exact: true }).waitFor();
+      await page.getByRole("banner").getByText(nameA).waitFor();
+      assert.equal(new URL(page.url()).pathname, `/${slugA}/onboarding/resume`);
       release();
     } finally {
       release();
@@ -106,8 +167,10 @@ test("F03 browser workspace lifecycle and tenant navigation", async () => {
     stage = "forward navigation and theme restore";
     await page.evaluate(() => window.history.forward());
     await heading(page, "Resume setup");
-    await page.getByText(nameB, { exact: true }).waitFor();
+    await page.getByRole("banner").getByText(nameB).waitFor();
+    assert.equal(new URL(page.url()).pathname, `/${slugB}/onboarding/resume`);
     assert.equal(await page.getByText(nameA, { exact: true }).count(), 0);
+    assert.equal(await drawer.count(), 0);
     await theme.selectOption("light");
     await page.waitForFunction(() => document.documentElement.classList.contains("light"));
 
@@ -128,7 +191,7 @@ test("F03 browser workspace lifecycle and tenant navigation", async () => {
     await dialog.waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(await transfer.evaluate((element) => document.activeElement === element), true);
+    await page.waitForFunction((trigger) => document.activeElement === trigger, await transfer.elementHandle());
     await transfer.click();
     await dialog.getByLabel("New owner").selectOption({ label: `Browser recipient (${other.email})` });
     await dialog.getByLabel("Reason").fill("Browser transfer");
@@ -138,7 +201,9 @@ test("F03 browser workspace lifecycle and tenant navigation", async () => {
     await dialog.getByLabel("Current password").fill(owner.password);
     await dialog.getByRole("button", { name: "Confirm transfer" }).click();
     await heading(page, "Workspace overview");
-    assert.equal(await page.getByRole("link", { name: "Business settings" }).count(), 0);
+    await opener.click();
+    await drawer.waitFor();
+    assert.equal(await drawer.getByRole("link", { name: "Business settings" }).count(), 0);
     await goto(page, `/${slugA}/settings/business`);
     await page.getByText("Only the workspace owner can manage business settings.").waitFor();
 
