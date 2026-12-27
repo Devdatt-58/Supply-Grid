@@ -21,6 +21,16 @@ describe('authentication environment', () => {
       .toMatchObject({ secureCookies: true, mail: { transport: 'brevo' } });
   });
 
+  it('enables production invitation delivery only after direct, untracked links are verified', () => {
+    const settings = {
+      AUTH_ORIGIN: 'https://example.com', AUTH_SECRET_FILE: secret, AUTH_MAIL_FROM: 'accounts@example.com',
+      AUTH_BREVO_KEY_FILE: resolve(tmpdir(), 'synthetic-provider-key-not-read'),
+    };
+    expect(loadAuthConfig(settings, 'production')?.invitationDirectLinksVerified).toBe(false);
+    expect(loadAuthConfig({ ...settings, AUTH_INVITATION_DIRECT_LINKS_VERIFIED: 'yes' }, 'production')?.invitationDirectLinksVerified).toBe(true);
+    expect(loadAuthConfig(local, 'test')?.invitationDirectLinksVerified).toBe(true);
+  });
+
   it('accepts explicit trusted proxy addresses and rejects arbitrary trust specifications', () => {
     expect(loadAuthConfig({ ...local, AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1' }, 'test')?.trustedProxies)
       .toEqual(['127.0.0.1', '::1']);

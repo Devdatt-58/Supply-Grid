@@ -2,11 +2,13 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { claimVerificationEmail, type Database } from '@supplygrid/database';
+import type { InvitationDelivery } from '@supplygrid/contracts';
 import { logger } from '../../http/logger';
 import type { AuthConfig, AuthMailConfig } from './auth-config';
 
 type Purpose = 'verify' | 'reset';
-type Message = { to: string; link: string; subject: string; purpose: Purpose };
+type Message = { to: string; link: string; subject: string; purpose: Purpose | 'invitation' };
+class MailTransportError extends Error {}
 
 async function createTransport(config: AuthMailConfig): Promise<(message: Message) => Promise<void>> {
   if (config.transport === 'outbox') {
@@ -36,7 +38,28 @@ async function createTransport(config: AuthMailConfig): Promise<(message: Messag
       }),
     });
     await response.body?.cancel();
-    if (!response.ok) throw new Error('Authentication mail delivery failed.');
+    if (!response.ok) {
+      if (response.status >= 400 && response.status < 500) throw new MailTransportError();
+      throw new Error('Authentication mail delivery failed.');
+    }
+  };
+}
+
+export const invitationMailToken = Symbol('invitationMail');
+export type InvitationMail = (email: string, token: string) => Promise<InvitationDelivery>;
+
+export async function createInvitationMail(config: AuthConfig): Promise<InvitationMail> {
+  const deliver = await createTransport(config.mail);
+  return async (email, token) => {
+    const link = new URL('/organizations/accept-invitation', config.origin);
+    link.hash = new URLSearchParams({ token }).toString();
+    try {
+      await deliver({ to: email, purpose: 'invitation', link: link.href, subject: 'Join your SupplyGrid workspace' });
+      return config.mail.transport === 'outbox' ? 'outbox_written' : 'provider_accepted';
+    } catch (error) {
+      logger.warn({ event: 'employee.invitation.mail_failed' });
+      return config.mail.transport === 'outbox' || error instanceof MailTransportError ? 'failed' : 'uncertain';
+    }
   };
 }
 

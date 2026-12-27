@@ -9,6 +9,7 @@ import { createAuthHandler } from './auth-http';
 import { AccountSessionService } from './account-session.service';
 import { AccountSessionGuard } from './account-session.guard';
 import { UsersController } from '../users/users.controller';
+import { createInvitationMail, invitationMailToken } from './auth-mail';
 
 @Module({
   imports: [ConfigModule, DatabaseModule],
@@ -20,8 +21,15 @@ import { UsersController } from '../users/users.controller';
       const auth = config.get('AUTH', { infer: true });
       return auth ? createAuthEngine(database.db, auth) : null;
     },
+  }, {
+    provide: invitationMailToken,
+    inject: [ConfigService],
+    useFactory(config: ConfigService<ApiEnvironment>) {
+      const auth = config.get('AUTH', { infer: true });
+      return auth?.invitationDirectLinksVerified ? createInvitationMail(auth) : null;
+    },
   }],
-  exports: [AccountSessionGuard, AccountSessionService, authEngineToken],
+  exports: [AccountSessionGuard, AccountSessionService, authEngineToken, invitationMailToken],
 })
 export class AuthModule {}
 

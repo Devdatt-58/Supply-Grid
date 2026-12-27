@@ -10,6 +10,7 @@ export interface AuthConfig {
   secureCookies: boolean;
   trustedProxies: string[];
   mail: AuthMailConfig;
+  invitationDirectLinksVerified: boolean;
 }
 
 function externalPath(path: unknown): path is string {
@@ -48,5 +49,8 @@ export function loadAuthConfig(input: Record<string, unknown>, mode: string): Au
     if (!externalPath(directory)) throw new Error('A local authentication outbox outside the workspace is required.');
     mail = { transport: 'outbox', directory };
   }
-  return { origin, secretFile, secureCookies: url.protocol === 'https:', trustedProxies, mail };
+  return {
+    origin, secretFile, secureCookies: url.protocol === 'https:', trustedProxies, mail,
+    invitationDirectLinksVerified: mail.transport === 'outbox' || input.AUTH_INVITATION_DIRECT_LINKS_VERIFIED === 'yes',
+  };
 }
