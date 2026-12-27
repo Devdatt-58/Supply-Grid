@@ -2,6 +2,9 @@ import { z } from 'zod';
 export * from './auth.js';
 export * from './organizations.js';
 export * from './employees.js';
+export * from './catalog.js';
+export * from './permissions.js';
+export * from './products.js';
 
 export const requestIdHeader = 'x-request-id';
 export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
@@ -19,6 +22,10 @@ export const errorStatuses = {
   INSUFFICIENT_STOCK: 409,
   INVALID_ORDER_TRANSITION: 409,
   DUPLICATE_SKU: 409,
+  DUPLICATE_BARCODE: 409,
+  CATALOG_CURRENCY_LOCKED: 409,
+  CATALOG_PREVIEW_STALE: 409,
+  CATALOG_EXPORT_LIMIT: 422,
   WAREHOUSE_ACCESS_DENIED: 403,
   RESERVATION_EXPIRED: 409,
   PURCHASE_ORDER_OVER_RECEIPT: 422,

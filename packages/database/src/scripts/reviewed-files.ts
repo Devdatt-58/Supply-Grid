@@ -50,11 +50,19 @@ const employees = {
   timestamp: 1798361464853,
 };
 
-export type MigrationPlan = "foundation" | "auth" | "tenancy-base" | "tenancy-audit" | "tenancy-session" | "tenancy" | "application" | "spike";
+const catalogMasters = {
+  name: "0007_f05_catalog_masters.sql",
+  hash: "b620821a7da136c97699fa716decda893de325b61a83cc09afaf41d8a1cdd6bd",
+  timestamp: 1798380672072,
+};
+
+const products = { name: "0008_f05_products.sql", hash: "ecfd0ff3b5a9dcb598acd97769d15b9576291146e7d246f958dafda22f9ddc5b", timestamp: 1798385170464 };
+
+export type MigrationPlan = "foundation" | "auth" | "tenancy-base" | "tenancy-audit" | "tenancy-session" | "tenancy" | "employees" | "masters" | "application" | "spike";
 
 export function assertReviewedMigration(plan: MigrationPlan = "application") {
   const expected = plan === "spike" ? [foundation, authSpike] :
-    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees];
+    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products];
   const folder = plan === "spike" ? spikeMigrationsFolder : migrationsFolder;
   assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith(".sql")).sort(), expected.map(({ name }) => name));
   assert.deepEqual(JSON.parse(readFileSync(resolve(folder, "meta/_journal.json"), "utf8")), {
@@ -64,7 +72,7 @@ export function assertReviewedMigration(plan: MigrationPlan = "application") {
   });
   assert.deepEqual(readMigrationFiles({ migrationsFolder: folder }).map(({ hash, folderMillis }) =>
     ({ hash, timestamp: folderMillis })), expected.map(({ hash, timestamp }) => ({ hash, timestamp })));
-  const applied = { foundation: 1, auth: 2, "tenancy-base": 3, "tenancy-audit": 4, "tenancy-session": 5, tenancy: 6, application: 7, spike: 2 }[plan];
+  const applied = { foundation: 1, auth: 2, "tenancy-base": 3, "tenancy-audit": 4, "tenancy-session": 5, tenancy: 6, employees: 7, masters: 8, application: 9, spike: 2 }[plan];
   const history = expected.slice(0, applied);
   return history.map(({ hash, timestamp }) => ({ hash, created_at: String(timestamp) }));
 }

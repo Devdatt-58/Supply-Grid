@@ -3,3 +3,5 @@ export { createDatabaseClient, createTestDatabaseClient, type Database, type Dat
 export { claimVerificationEmail } from "./auth-cooldown.js";
 export * from "./tenant.js";
 export * from "./employees.js";
+export * from "./catalog.js";
+export * from "./products.js";

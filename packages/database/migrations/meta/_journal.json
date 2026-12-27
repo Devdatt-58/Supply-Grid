@@ -50,6 +50,20 @@
       "when": 1798361464853,
       "tag": "0006_f04_employees",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798380672072,
+      "tag": "0007_f05_catalog_masters",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798385170464,
+      "tag": "0008_f05_products",
+      "breakpoints": true
     }
   ]
 }

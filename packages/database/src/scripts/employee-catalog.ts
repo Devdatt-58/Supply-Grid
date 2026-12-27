@@ -20,7 +20,7 @@ const exposed = {
   f04_revoke: "uuid, text, uuid, text",
 };
 
-export async function reviewEmployeeCatalog(client: Client, target: Target) {
+export async function reviewEmployeeCatalog(client: Client, target: Target, hasProducts = false) {
   const { runtime, helper } = targets[target];
   const policies = await client.query(`SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
     p.polname AS policy, p.polcmd = '*' AND p.polpermissive AS all_commands, p.polroles = ARRAY[$2::regrole::oid] AS helper,
@@ -67,7 +67,8 @@ export async function reviewEmployeeCatalog(client: Client, target: Target) {
     idempotency_keys: ["created_at", "expires_at", "organization_id", "request_hash"],
     membership_roles: ["membership_id"],
     memberships: ["status", "updated_at"],
-    organizations: ["archived_at", "currency", "employees_completed_at", "name", "owner_membership_id", "status", "timezone", "updated_at"],
+    organizations: ["archived_at", ...(hasProducts ? ["catalog_completed_at", "catalog_currency_locked"] : []),
+      "currency", "employees_completed_at", "name", "owner_membership_id", "status", "timezone", "updated_at"],
   };
   assert.deepEqual(protectedColumns.rows, [
     ...Object.entries(expectedUpdates).flatMap(([relation, columns]) =>

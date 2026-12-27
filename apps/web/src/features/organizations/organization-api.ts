@@ -60,6 +60,7 @@ export function workspaceError(error: unknown) {
     case "FORBIDDEN": return "Your account does not have access to this action.";
     case "NOT_FOUND": return "This workspace is unavailable or you no longer have access.";
     case "ORGANIZATION_SLUG_TAKEN": return "This workspace URL is already taken.";
+    case "CATALOG_CURRENCY_LOCKED": return "Workspace currency is locked because a catalog price has been recorded.";
     case "IDEMPOTENCY_KEY_CONFLICT": return "These details differ from the previous request. Review the form and try again.";
     case "OWNER_PASSWORD_INVALID": return "The current password is incorrect.";
     case "OWNER_TARGET_INELIGIBLE": return "Choose an active member with a verified email address.";

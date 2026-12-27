@@ -14,7 +14,7 @@
     "build": "tsc -p tsconfig.json",
     "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/contracts.test.cjs"
+    "test": "node --test test/*.test.cjs"
   },
   "dependencies": {
     "zod": "4.6.7"

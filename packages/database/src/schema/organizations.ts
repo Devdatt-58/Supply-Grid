@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -9,6 +9,7 @@ export const organizations = pgTable("organizations", {
   name: text().notNull(),
   slug: text().notNull().unique("organizations_slug_unique"),
   currency: text().notNull(),
+  catalogCurrencyLocked: boolean("catalog_currency_locked").notNull().default(false),
   timezone: text().notNull(),
   status: text().notNull().default("active"),
   settings: jsonb().notNull().default({}),

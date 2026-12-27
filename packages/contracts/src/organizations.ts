@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { f04PermissionSchema } from "./employees.js";
+import { permissionSchema } from "./permissions.js";
 
 const reserved = new Set([
   "admin", "api", "health", "login", "register", "forgot-password", "reset-password",
@@ -42,7 +42,7 @@ export const workspaceListSchema = z.array(workspaceSummarySchema);
 export const organizationProfileSchema = workspaceSummarySchema.extend({
   currency,
   timezone,
-  permissions: z.array(f04PermissionSchema),
+  permissions: z.array(permissionSchema),
   onboarding: z.strictObject({
     business: z.literal(true),
     warehouse: z.boolean(),

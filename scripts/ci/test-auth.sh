@@ -50,3 +50,4 @@ export AUTH_TEST_OUTBOX="$scratch/f02-mail" AUTH_TEST_LOG_FILE="$scratch/api.log
 pnpm test:auth:integration
 pnpm test:organizations:integration
 pnpm test:employees:integration
+pnpm test:catalog:integration

@@ -24,7 +24,8 @@
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:auth:integration": "node --test test/f02-auth.integration.mjs",
     "test:organizations:integration": "node --test test/f03-organizations.integration.mjs",
-    "test:employees:integration": "node --test test/f04-employees.integration.mjs"
+    "test:employees:integration": "node --test test/f04-employees.integration.mjs",
+    "test:catalog:integration": "node --test test/f05-catalog.integration.mjs test/f05-products.integration.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
@@ -35,6 +36,7 @@
     "@supplygrid/contracts": "workspace:*",
     "@supplygrid/database": "workspace:*",
     "better-auth": "1.7.31",
+    "csv-parse": "7.0.3",
     "pino": "10.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"

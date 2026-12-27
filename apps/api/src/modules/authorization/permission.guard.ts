@@ -1,11 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { organizationIdSchema, type F04Permission } from '@supplygrid/contracts';
+import { organizationIdSchema, type Permission } from '@supplygrid/contracts';
 import type { AccountRequest } from '../auth/account-session.guard';
 import { TenantGuard } from '../organizations/tenant.guard';
 import { AuthorizationService } from './authorization.service';
 
-export const RequirePermission = Reflector.createDecorator<F04Permission>();
+export const RequirePermission = Reflector.createDecorator<Permission>();
 
 @Injectable()
 export class PermissionGuard implements CanActivate {

@@ -17,12 +17,14 @@ export class ApiClientError extends Error {
   readonly status?: number;
   readonly code?: ApiErrorCode;
   readonly requestId?: string;
+  readonly publicMessage?: string;
 
   constructor(
     kind: ErrorKind,
     status?: number,
     code?: ApiErrorCode,
     requestId?: string,
+    publicMessage?: string,
   ) {
     super("The API request failed.");
     this.name = "ApiClientError";
@@ -30,6 +32,7 @@ export class ApiClientError extends Error {
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.publicMessage = publicMessage;
   }
 }
 
@@ -78,7 +81,7 @@ export async function requestApi<T>(
   const { response, body, requestId } = await apiFetch(path, options);
   if (!response.ok) {
     const failure = apiErrorSchema.safeParse(body);
-    throw new ApiClientError("http", response.status, failure.data?.error.code, requestId);
+    throw new ApiClientError("http", response.status, failure.data?.error.code, requestId, failure.data?.error.message);
   }
   const result = schema.safeParse(body);
   if (!result.success) throw new ApiClientError("invalid-response", response.status, undefined, requestId);

@@ -31,9 +31,9 @@ type RequestState = { requestId: string; operation?: string; errorCode?: ApiErro
 type BoundaryResponse = Response<unknown, RequestState>;
 
 export function requestContext(req: Request, res: BoundaryResponse, next: NextFunction) {
-  // Client-supplied correlation IDs must never carry an invitation secret into logs or audit.
-  const acceptingInvitation = /^\/api\/v1\/invitations\/accept\/?$/i.test(req.path);
-  const supplied = requestIdSchema.safeParse(acceptingInvitation ? undefined : req.headers[requestIdHeader]);
+  // Use server-generated correlation IDs at boundaries that handle secrets or uploaded catalog data.
+  const protectedInput = /^\/api\/v1\/(?:invitations\/accept\/?$|organizations\/[^/]+\/imports(?:\/|$))/i.test(req.path);
+  const supplied = requestIdSchema.safeParse(protectedInput ? undefined : req.headers[requestIdHeader]);
   const requestId = supplied.success ? supplied.data : `req_${randomUUID()}`;
   res.locals.requestId = requestId;
   res.setHeader(requestIdHeader, requestId);

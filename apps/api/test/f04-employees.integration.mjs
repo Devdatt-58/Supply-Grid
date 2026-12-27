@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { test } from "node:test";
-import { f04Permissions } from "@supplygrid/contracts";
+import { permissionSchema } from "@supplygrid/contracts";
 import { linkTenantFixtureMember, withTenantFixtureMigrator } from "../../../packages/database/dist/tests/tenant-fixtures.js";
 import { orgs, tenantHttpFixture } from "./f03-http-fixtures.mjs";
 
@@ -40,6 +40,10 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
   ];
   const roleMembers = new Map();
   const tokens = new Set();
+  const rolePermissions = (role) => [
+    ...(role === "operations_manager" ? ["member:read"] : []), "product:read",
+    ...(["operations_manager", "sales_employee"].includes(role) ? ["product:sell-price:read"] : []),
+  ];
 
   async function expect(path, account, status, options = {}) {
     const response = await call(path, { cookie: account?.cookie, ...options });
@@ -74,14 +78,14 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
     const roles = (await expect(path + "/roles", owner, 200)).data;
     const catalog = (await expect(path + "/permissions", owner, 200)).data;
     const active = new Set(catalog.filter((item) => item.active).map((item) => item.key));
-    assert.deepEqual([...active].sort(), [...f04Permissions].sort());
+    assert.deepEqual([...active].sort(), [...permissionSchema.options].sort());
     assert.equal(roles.length, 7);
     assert.equal(roles.find((entry) => entry.key === "delivery_personnel").active, false);
     assert.equal(catalog.find((entry) => entry.key === "delivery:assigned:read").active, false);
-    assert.deepEqual(roles.find((entry) => entry.key === "owner").permissions.filter((key) => active.has(key)).sort(), [...f04Permissions].sort());
+    assert.deepEqual(roles.find((entry) => entry.key === "owner").permissions.filter((key) => active.has(key)).sort(), [...permissionSchema.options].sort());
     for (const [, key] of accounts) {
       assert.deepEqual(roles.find((entry) => entry.key === key).permissions.filter((value) => active.has(value)),
-        key === "operations_manager" ? ["member:read"] : []);
+        rolePermissions(key));
     }
     const second = (await expect(other + "/roles", otherOwner, 200)).data;
     assert.deepEqual(second, roles);
@@ -99,7 +103,7 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
       assert.deepEqual(outcomes.map(({ status }) => status).sort(), [200, 404]);
       assert.equal(outcomes.some(({ result }) => result.requestId === token), false);
       const profile = (await expect(path, account, 200)).data;
-      assert.deepEqual(profile.permissions, role === "operations_manager" ? ["member:read"] : []);
+      assert.deepEqual(profile.permissions, rolePermissions(role));
       const rows = (await expect(path, owner, 200)).data;
       assert.equal(rows.onboarding.employees, true);
       const member = (await expect(path + "/members?search=" + encodeURIComponent(account.email), owner, 200)).data;
@@ -137,7 +141,7 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
   await context.test("role replacement is fresh, deactivation is tenant-local, and reinvitation discards historical grants", async () => {
     const id = roleMembers.get("operations_manager");
     await expect(path + "/members/" + id + "/roles", owner, 200, { method: "PATCH", body: { roles: ["operations_manager", "inventory_staff"] } });
-    assert.deepEqual((await expect(path, operations, 200)).data.permissions, ["member:read"]);
+    assert.deepEqual((await expect(path, operations, 200)).data.permissions, rolePermissions("operations_manager"));
     await expect(path + "/members/" + id + "/roles", owner, 200, { method: "PATCH", body: { roles: ["inventory_staff"] } });
     await expect(path + "/members", operations, 403);
     await expect(path + "/members/" + id, owner, 200, { method: "DELETE" });

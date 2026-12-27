@@ -4,8 +4,8 @@ import {
   listOrganizations, TenantAccessLost, transferOrganization, updateOrganization, type TenantTransaction,
 } from '@supplygrid/database';
 import type {
-  ArchiveOrganization, CreateOrganization, F04Permission, OrganizationProfile, OrganizationSettingsInput,
-  OrganizationsQuery, TransferOwnership,
+  ArchiveOrganization, CreateOrganization, OrganizationProfile, OrganizationSettingsInput,
+  OrganizationsQuery, Permission, TransferOwnership,
 } from '@supplygrid/contracts';
 import { PaginatedResponse, PublicApiException } from '../../http/boundary';
 import type { AccountRequest } from '../auth/account-session.guard';
@@ -15,7 +15,7 @@ import { TenantGuard } from './tenant.guard';
 
 type Session = AccountRequest['accountSession'];
 
-function profile(row: Awaited<ReturnType<typeof getOrganization>>, isOwner: boolean, permissions: F04Permission[]): OrganizationProfile {
+function profile(row: Awaited<ReturnType<typeof getOrganization>>, isOwner: boolean, permissions: Permission[]): OrganizationProfile {
   const onboarding = {
     business: true as const,
     warehouse: row.warehouseCompletedAt !== null,
@@ -34,6 +34,7 @@ function databaseError(error: unknown) {
   const cause: unknown = error instanceof Error && error.cause ? error.cause : error;
   if (!cause || typeof cause !== 'object' || !('code' in cause)) return error;
   switch (cause.code) {
+    case 'SGC01': return new PublicApiException('CATALOG_CURRENCY_LOCKED', 'Workspace currency is locked by catalog pricing.');
     case 'SG400': return new PublicApiException('VALIDATION_ERROR', 'Check the workspace details.');
     case 'SG403': return new ForbiddenException();
     case 'SG404': return new NotFoundException();
