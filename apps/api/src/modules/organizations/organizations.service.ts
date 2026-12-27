@@ -4,17 +4,18 @@ import {
   listOrganizations, TenantAccessLost, transferOrganization, updateOrganization, type TenantTransaction,
 } from '@supplygrid/database';
 import type {
-  ArchiveOrganization, CreateOrganization, OrganizationProfile, OrganizationSettingsInput,
+  ArchiveOrganization, CreateOrganization, F04Permission, OrganizationProfile, OrganizationSettingsInput,
   OrganizationsQuery, TransferOwnership,
 } from '@supplygrid/contracts';
 import { PaginatedResponse, PublicApiException } from '../../http/boundary';
 import type { AccountRequest } from '../auth/account-session.guard';
+import { AuthorizationService } from '../authorization/authorization.service';
 import { DatabaseService } from '../database/database.service';
 import { TenantGuard } from './tenant.guard';
 
 type Session = AccountRequest['accountSession'];
 
-function profile(row: Awaited<ReturnType<typeof getOrganization>>, isOwner: boolean): OrganizationProfile {
+function profile(row: Awaited<ReturnType<typeof getOrganization>>, isOwner: boolean, permissions: F04Permission[]): OrganizationProfile {
   const onboarding = {
     business: true as const,
     warehouse: row.warehouseCompletedAt !== null,
@@ -24,7 +25,7 @@ function profile(row: Awaited<ReturnType<typeof getOrganization>>, isOwner: bool
   };
   return {
     id: row.id, name: row.name, slug: row.slug, currency: row.currency, timezone: row.timezone, isOwner,
-    setupComplete: Object.values(onboarding).every(Boolean), onboarding,
+    setupComplete: Object.values(onboarding).every(Boolean), onboarding, permissions,
   };
 }
 
@@ -48,7 +49,8 @@ function databaseError(error: unknown) {
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly database: DatabaseService, private readonly tenant: TenantGuard) {}
+  constructor(private readonly database: DatabaseService, private readonly tenant: TenantGuard,
+    private readonly authorization: AuthorizationService) {}
 
   async list(session: Session, query: OrganizationsQuery) {
     const limit = query.slug ? 1 : (query.limit ?? 20);
@@ -68,20 +70,24 @@ export class OrganizationsService {
   }
 
   get(session: Session, id: string) {
-    return this.scoped(session, id, 'read', async (scope) => profile(await getOrganization(scope), scope.context.isOwner));
+    return this.scoped(session, id, 'read', async (scope) =>
+      profile(await getOrganization(scope), scope.context.isOwner, await this.authorization.effectivePermissions(scope)));
   }
 
   settings(session: Session, id: string) {
     return this.scoped(session, id, 'read', async (scope) => {
       this.requireOwner(scope);
-      return { ...profile(await getOrganization(scope), true), eligibleOwners: await eligibleOwners(scope) };
+      return {
+        ...profile(await getOrganization(scope), true, await this.authorization.effectivePermissions(scope)),
+        eligibleOwners: await eligibleOwners(scope),
+      };
     });
   }
 
   update(session: Session, id: string, body: OrganizationSettingsInput | Pick<OrganizationSettingsInput, 'name'>, requestId: string) {
     return this.scoped(session, id, 'write', async (scope) => {
       this.requireOwner(scope);
-      return profile(await updateOrganization(scope, body, requestId), true);
+      return profile(await updateOrganization(scope, body, requestId), true, await this.authorization.effectivePermissions(scope));
     });
   }
 
