@@ -35,7 +35,7 @@ export function supplierDetails(supplier: Supplier) {
 export function commercialError(error: unknown) {
   if (error instanceof ApiClientError) {
     if (error.code === "VERSION_CONFLICT") return "This record changed. Reload it before saving.";
-    return error.publicMessage ?? "This purchasing record or action is unavailable.";
+    return error.publicMessage ?? "This record or action is unavailable.";
   }
   return "The request could not be completed. Try again.";
 }

@@ -35,7 +35,7 @@ export async function inventoryDefinitionHashes(client: Client, hasProcurement =
     replace(pg_get_constraintdef(c.oid),'public.','') AS definition FROM pg_constraint c
     JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
     WHERE n.nspname='public' AND t.relname=ANY($1::text[])
-    AND conname NOT IN ('stock_reservations_fixture_fk','stock_reservations_inactive')
+    AND conname NOT IN ('stock_reservations_fixture_fk','stock_reservations_inactive','stock_reservation_no_fixture')
     ORDER BY t.relname COLLATE "C",conname COLLATE "C"`, [tables]);
   const indexes = await client.query(`SELECT i.relname,x.indisvalid,x.indisready,
     replace(pg_get_indexdef(i.oid),'public.','') AS definition FROM pg_index x
@@ -53,7 +53,7 @@ export async function inventoryDefinitionHashes(client: Client, hasProcurement =
     [kind,createHash("sha256").update(JSON.stringify(result.rows)).digest("hex")]));
 }
 
-export async function reviewInventory(client: Client, target: Target, hasProcurement = false) {
+export async function reviewInventory(client: Client, target: Target, hasProcurement = false, hasFulfillment = false, hasTransfers = false) {
   const { runtime, helper, migrator } = targets[target];
   const tables = [...Object.keys(grants), ...(target === "test" ? ["inventory_test_owners"] : [])].sort();
   const policies = await client.query(`SELECT c.relname AS name,c.relrowsecurity AND c.relforcerowsecurity AS forced,
@@ -92,7 +92,7 @@ export async function reviewInventory(client: Client, target: Target, hasProcure
     replace(pg_get_constraintdef(c.oid),'public.','') AS definition FROM pg_constraint c
     JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
     WHERE n.nspname='public' AND (t.relname='inventory_test_owners' AND c.contype<>'n' OR
-      t.relname='stock_reservations' AND conname IN ('stock_reservations_fixture_fk','stock_reservations_inactive'))
+      t.relname='stock_reservations' AND conname IN ('stock_reservations_fixture_fk','stock_reservations_inactive','stock_reservation_no_fixture'))
     ORDER BY t.relname,conname`);
   assert.deepEqual(ownership.rows, target === "test" ? [
     { relname:"inventory_test_owners", conname:"inventory_test_owner_balance_fk", convalidated:true,
@@ -101,8 +101,11 @@ export async function reviewInventory(client: Client, target: Target, hasProcure
       definition:"PRIMARY KEY (organization_id, warehouse_id, variant_id, id)" },
     { relname:"stock_reservations", conname:"stock_reservations_fixture_fk", convalidated:true, condeferrable:false,
       definition:"FOREIGN KEY (organization_id, warehouse_id, variant_id, fixture_owner_id) REFERENCES inventory_test_owners(organization_id, warehouse_id, variant_id, id)" },
-  ] : [{ relname:"stock_reservations", conname:"stock_reservations_inactive", convalidated:true, condeferrable:false, definition:"CHECK (false)" }]);
-  assert.deepEqual(await inventoryDefinitionHashes(client, hasProcurement), inventoryHashes, "Inventory definition drift");
+  ] : hasFulfillment ? [{ relname:"stock_reservations", conname:"stock_reservation_no_fixture", convalidated:true,
+    condeferrable:false, definition:"CHECK ((fixture_owner_id IS NULL))" }]
+    : [{ relname:"stock_reservations", conname:"stock_reservations_inactive", convalidated:true, condeferrable:false, definition:"CHECK (false)" }]);
+  assert.deepEqual(await inventoryDefinitionHashes(client, hasProcurement),
+    hasTransfers ? transferInventoryHashes : hasFulfillment ? salesInventoryHashes : inventoryHashes, "Inventory definition drift");
 }
 
 const inventoryHashes = {
@@ -110,4 +113,18 @@ const inventoryHashes = {
   indexes: "ba23061fefa83c6547b61466274427f0f43a2aadaa1d64bef2bbba50332d79e8",
   triggers: "ac9032573d5a6f90387c5e64b659a48af15c9ae742051b57d1b0e8f58aed9267",
   routines: "661db657afc9f196cb4e8ffa7bc47267b9517f895c7913eb7180781089c16bcf",
+};
+
+const salesInventoryHashes = {
+  constraints: "40c410e4edee6b2af2c98d8c7db21d98286f8bd27da1323e86cd38b372a81868",
+  indexes: "7773b29d7c8cb75b491c41a31418a26f444c17ccf70273c39601bdfe53e70ad6",
+  triggers: inventoryHashes.triggers,
+  routines: "6fc45f6c0c446191932812f9113090bb1504a5cee307bcf27e77553677f58b72",
+};
+
+const transferInventoryHashes = {
+  constraints: "8b3cd8d3cf2f64e9a928790febb5287f8f9817dafe2280359c5f78aa1e296047",
+  indexes: "8f3c0841623e4348c436e30f0ddd9843471586ef9f32c99cdd16be3d934c2185",
+  triggers: inventoryHashes.triggers,
+  routines: "6f5ebd74192cf6482de241400aa64b70722a0956957c4edf83285762d61062b9",
 };

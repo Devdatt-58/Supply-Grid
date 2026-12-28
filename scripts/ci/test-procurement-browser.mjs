@@ -8,8 +8,6 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const root = process.cwd();
 const local = "127.0.0.1";
-const apiPort = 55536;
-const webPort = 55538;
 const origin = (port) => `http://${local}:${port}`;
 const { AUTH_TEST_BROWSER_EXECUTABLE, AUTH_TEST_PLAYWRIGHT_MODULE } = process.env;
 if (process.env.SUPPLYGRID_TEST_LIFECYCLE_APPROVED !== "yes" ||
@@ -29,10 +27,23 @@ await mkdir(outbox, { mode: 0o700 });
 await writeFile(secret, randomBytes(32).toString("base64url"), { flag: "wx", mode: 0o600 });
 const logfile = await open(logPath, "wx", 0o600);
 
+async function availablePort() {
+  const listener = createServer();
+  await new Promise((resolve, reject) => listener.once("error", reject).listen(0, local, resolve));
+  const { port } = listener.address();
+  await new Promise((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+  return port;
+}
+
+const apiPort = await availablePort();
+let webPort = await availablePort();
+while (webPort === apiPort) webPort = await availablePort();
+
+let ingressSource = "127.0.0.14";
 const proxy = createServer((incoming, response) => {
   const apiRequest = incoming.url?.startsWith("/api/");
   const upstream = request({
-    host: local, port: apiRequest ? apiPort : webPort, localAddress: "127.0.0.14",
+    host: local, port: apiRequest ? apiPort : webPort, localAddress: ingressSource,
     path: incoming.url, method: incoming.method, headers: incoming.headers,
   }, (backend) => {
     response.writeHead(backend.statusCode ?? 502, backend.headers);
@@ -54,7 +65,7 @@ function launch(args, cwd, env, stdio = "inherit") {
   return { process, done };
 }
 
-async function waitFor(url) {
+async function waitFor(url, service) {
   for (let attempt = 0; attempt < 50; attempt++) {
     try {
       if ((await fetch(url, { signal: AbortSignal.timeout(800) })).ok) return;
@@ -63,7 +74,7 @@ async function waitFor(url) {
     }
     await delay(200);
   }
-  throw new Error("The isolated production-built browser services did not become ready.");
+  throw new Error(`The isolated ${service} service did not become ready.`);
 }
 
 const processExecPath = process.execPath;
@@ -83,13 +94,22 @@ try {
   children.push(api);
   children.push(launch(["node_modules/next/dist/bin/next", "start", "--hostname", local, "--port", String(webPort)],
     join(root, "apps", "web"), { ...process.env, NODE_ENV: "production", API_INTERNAL_ORIGIN: origin(apiPort) }));
-  await Promise.all([waitFor(origin(apiPort) + "/api/v1/health/ready"), waitFor(publicOrigin + "/login")]);
-  const tests = process.argv.slice(2);
-  const test = launch(["--test", "--test-concurrency=1", ...(tests.length ? tests : [
+  await Promise.all([waitFor(origin(apiPort) + "/api/v1/health/ready", "API"), waitFor(publicOrigin + "/login", "web")]);
+  const requested = process.argv.slice(2);
+  const tests = requested.length ? requested : [
     "apps/web/test/f08-suppliers-browser.mjs", "apps/web/test/f09-procurement-browser.mjs",
-  ])], root, testEnv);
-  children.push(test);
-  process.exitCode = await test.done;
+    "apps/web/test/f10-sales-browser.mjs",
+    "apps/web/test/f11-transfers-browser.mjs",
+  ];
+  let failed = false;
+  for (const [index, file] of tests.entries()) {
+    // Keep each scenario's auth budget isolated while preserving rate limits within the scenario.
+    ingressSource = `127.0.${Math.floor(index / 200)}.${30 + index % 200}`;
+    const test = launch(["--test", "--test-concurrency=1", file], root, testEnv);
+    children.push(test);
+    failed = (await test.done) !== 0 || failed;
+  }
+  process.exitCode = failed ? 1 : 0;
 } finally {
   for (const child of children) if (child.process.exitCode === null) child.process.kill();
   await Promise.all(children.map(({ done }) => done));

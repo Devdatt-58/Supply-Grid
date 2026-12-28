@@ -54,3 +54,5 @@ pnpm test:catalog:integration
 pnpm test:warehouses:integration
 pnpm test:inventory:integration
 pnpm test:procurement:integration
+pnpm test:sales:integration
+pnpm test:transfers:integration

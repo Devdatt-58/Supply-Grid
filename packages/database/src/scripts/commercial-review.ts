@@ -24,9 +24,35 @@ export const procurementTriggerRoutines = ["f09_archive_guard", "f09_held_stock_
 const procurementInternals = ["amounts", "can_read", "check_lines", "delegate", "digits", "draft_lines", "grant", "has",
   "inspect", "line_amounts", "number", "order_lifecycle", "order_projection", "receipt_projection", "receive", "return",
   "request_return_items", "return_exposure", "return_projection", "return_stock", "status"].map((name) => "f09_" + name);
+const customerTables = ["customer_addresses", "customers"];
+export const customerRelations = [...customerTables, "customer_address_scope", "customer_addresses_pkey",
+  "customer_directory_idx", "customer_tenant_id", "customers_pkey"];
+export const customerEntrypoints = ["f10_customer_read", "f10_customer_write"];
+const salesTables = ["sales_numbers", "sales_order_events", "sales_order_items", "sales_orders"];
+export const salesRelations = [...salesTables, "sales_event_order_version", "sales_item_order_variant", "sales_item_reservation_scope",
+  "sales_item_variant_idx", "sales_number_key", "sales_order_customer_status", "sales_order_events_pkey", "sales_order_items_pkey",
+  "sales_order_tenant_id", "sales_order_tenant_number", "sales_order_warehouse_id", "sales_order_warehouse_status", "sales_orders_pkey"];
+export const salesEntrypoints = ["f10_sales_read", "f10_sales_draft"];
+export const fulfillmentEntrypoints = ["f10_sales_work"];
+export const fulfillmentTriggerRoutines = ["f10_sales_archive_guard"];
+const returnTables = ["demand_history", "sales_return_grants", "sales_return_items", "sales_returns"];
+export const returnRelations = [...returnTables, "demand_history_period", "demand_history_source_key", "sales_return_grant_scope",
+  "sales_return_grants_pkey", "sales_return_items_pkey", "sales_return_live_grant", "sales_return_lot_key", "sales_return_number",
+  "sales_return_order_id", "sales_return_order_reference", "sales_return_origin_lot_idx", "sales_return_warehouse_status", "sales_returns_pkey"];
+export const returnEntrypoints = ["f10_return_delegate", "f10_return_read", "f10_return_write"];
+export const returnTriggerRoutines = ["f10_return_archive_guard"];
+const transferTables = ["stock_transfer_items", "stock_transfers", "transfer_events", "transfer_grants", "transfer_losses", "transfer_lots",
+  "transfer_receipt_items", "transfer_receipts"];
+export const transferRelations = [...transferTables, ...transferTables.map((name) => `${name}_pkey`), "stock_transfer_destination_scope",
+  "stock_transfer_destination_status", "stock_transfer_number", "stock_transfer_source_scope", "stock_transfer_source_status", "stock_transfer_tenant_id",
+  "transfer_event_version", "transfer_grant_tenant_id", "transfer_item_lot_scope", "transfer_item_reservation_scope", "transfer_item_transfer_variant",
+  "transfer_item_variant", "transfer_live_grant", "transfer_loss_pending", "transfer_loss_reference", "transfer_lot_original_allocation",
+  "transfer_lot_tenant_transfer_id", "transfer_receipt_item_lot_key", "transfer_receipt_operation", "transfer_receipt_reference", "transfer_receipt_scope"];
+export const transferEntrypoints = ["f11_create", "f11_delegate", "f11_read", "f11_work"];
+export const transferTriggerRoutines = ["f11_archive_guard"];
 
 async function reviewCommercial(client: Client, target: Target, names: string[], prefix: string,
-  entrypoints: string[], triggers: string[], internals: string[], immutable: string[], deletable: string[]) {
+  entrypoints: string[], triggers: string[], internals: string[], immutable: string[], deletable: string[], routinePrefix = `${prefix}_`) {
   const { runtime, helper } = targets[target];
   const tables = await client.query(`SELECT c.relname AS name,
     c.relrowsecurity AND c.relforcerowsecurity AS forced, p.polname, p.polcmd, p.polpermissive,
@@ -48,8 +74,8 @@ async function reviewCommercial(client: Client, target: Target, names: string[],
     proconfig=ARRAY['search_path=pg_catalog, pg_temp'] AS path,has_function_privilege($1,p.oid,'EXECUTE') AS runtime,
     EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
       AND (a.grantee<>$1::regrole OR a.is_grantable)) AS unexpected
-    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND left(p.proname,4)=$3
-    ORDER BY p.proname COLLATE "C"`, [runtime, helper, prefix + "_"]);
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND starts_with(p.proname,$3)
+    ORDER BY p.proname COLLATE "C"`, [runtime, helper, routinePrefix]);
   assert.deepEqual(routines.rows, [...entrypoints, ...triggers, ...internals].sort().map((name) => ({
     name, definer: !internals.includes(name), owner: true, path: true, runtime: entrypoints.includes(name), unexpected: false,
   })));
@@ -77,8 +103,61 @@ export async function reviewProcurement(client: Client, target: Target) {
   }, "Procurement definition drift");
 }
 
-export async function commercialDefinitionHashes(client: Client, prefix: "f08" | "f09") {
-  const tables = prefix === "f08" ? supplierTables : procurementTables;
+export async function reviewCustomers(client: Client, target: Target) {
+  await reviewCommercial(client, target, customerTables, "f10", customerEntrypoints, [], ["f10_customer_profile"], [], [], "f10_customer_");
+  assert.deepEqual(await commercialDefinitionHashes(client, "f10_customer"), {
+    constraints: "2b4912165ebe377a4416629b3876c1c13feff46714a13e12a58722d903d19cba",
+    indexes: "2078b1b6a2d3973ae4d971046415851cfb29641a71ccde7df307cab07b747ef0",
+    triggers: "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    routines: "592b51ff4ea5a364719cbd8a039f6a6f0d2cee0c1f46a7d24b43c53516a1ef47",
+  }, "Customer definition drift");
+}
+
+export async function reviewSales(client: Client, target: Target, fulfillment: boolean, returns: boolean) {
+  await reviewCommercial(client, target, salesTables, "f10", [...salesEntrypoints, ...(fulfillment ? fulfillmentEntrypoints : [])],
+    fulfillment ? fulfillmentTriggerRoutines : [],
+    ["can_read", "draft_lines", "event", "number", "projection", ...(fulfillment ? ["actions", "allocations", "verify_allocations"] : []),
+      ...(returns ? ["observe_demand"] : [])]
+      .map((name) => `f10_sales_${name}`),
+    ["sales_order_events"], ["sales_order_items"], "f10_sales_");
+  if (fulfillment) assert.deepEqual(await commercialDefinitionHashes(client, "f10_sales"), {
+    constraints: returns ? "6a3297c798f860c783f1818716e504c280360138e3cecec77ea452c59fcfdcd9"
+      : "100d3465b20bd23eb40d748b192763c638a44b1ccb9fd0742307db16c830d06a",
+    indexes: "358017e92839b25d851783652713e941618638644608d544e5a7a144cdab5b85",
+    triggers: "70dac4e59a10af74c29cfc159fc77f8ab5b9455d3139148dfe59de4d2db8c20f",
+    routines: returns ? "04a27108f0cc7eaa63fa9d53aa50c13b897958387ebc8ef7af5b05b173f3ee48"
+      : "526fb072138cd2dc82918dedf94997090b4158c62b3e9420d00982fe24aea78a",
+  }, "Sales fulfillment definition drift");
+}
+
+export async function reviewReturns(client: Client, target: Target) {
+  await reviewCommercial(client, target, returnTables, "f10", returnEntrypoints, returnTriggerRoutines,
+    ["exposure", "inspect", "live_grant", "projection", "receive", "request_items"].map((name) => `f10_return_${name}`),
+    ["demand_history"], [], "f10_return_");
+  assert.deepEqual(await commercialDefinitionHashes(client, "f10_return"), {
+    constraints: "15f673e1f0a9da4662c87ffdfc97bec0ef3f2f66ea8a4b8c9471f1d0c2d1940f",
+    indexes: "1a1037b3c1aaaf75ce593ebbb4baec104c5b6f6f828fc42038514c69a03d244a",
+    triggers: "3a3dfc9c6da79d706dba09b15ea02119be85c315ca68b637c3ccc94db1e3b589",
+    routines: "1453d169c53a37cf32605948a9b9d1aace63257a496c35d9b964d589aaf5da06",
+  }, "Sales return definition drift");
+}
+
+export async function reviewTransfers(client: Client, target: Target) {
+  await reviewCommercial(client, target, transferTables, "f11", transferEntrypoints, transferTriggerRoutines,
+    ["can_read", "capacity", "emit", "live_grant", "projection", "receive", "reconcile", "reference", "settle_source", "source_allocations",
+      "source_exposure", "state"].map((name) => `f11_${name}`),
+    ["stock_transfer_items", "transfer_events", "transfer_receipt_items", "transfer_receipts"], []);
+  assert.deepEqual(await commercialDefinitionHashes(client, "f11"), {
+    constraints: "31636cac895a0b1b16b3927da04eae5f70172d995bc62e8205873a4aa1d0957b",
+    indexes: "8421e99915d35947f391333731f8d854dfe6de7790b029ccefeacb5976a0b0ca",
+    triggers: "2643a04f86e657dd220941251d8784d63840edbed79e3150182b161bb0bdb15f",
+    routines: "8a112c4be71a23d6c009e9efcc28fc3b2bbe2e27979dca26c9498fc3199af331",
+  }, "Transfer definition drift");
+}
+
+export async function commercialDefinitionHashes(client: Client, prefix: "f08" | "f09" | "f10_customer" | "f10_sales" | "f10_return" | "f11") {
+  const tables = { f08: supplierTables, f09: procurementTables, f10_customer: customerTables, f10_sales: salesTables, f10_return: returnTables,
+    f11: transferTables }[prefix];
   const constraints = await client.query(`SELECT t.relname,c.conname,c.convalidated,c.condeferrable,c.condeferred,
     replace(pg_get_constraintdef(c.oid),'public.','') AS definition FROM pg_constraint c
     JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
@@ -89,10 +168,10 @@ export async function commercialDefinitionHashes(client: Client, prefix: "f08" |
     ORDER BY i.relname COLLATE "C"`, [tables]);
   const triggers = await client.query(`SELECT c.relname,tgname,tgenabled,replace(pg_get_triggerdef(t.oid),'public.','') AS definition
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='public' AND NOT t.tgisinternal AND left(tgname,3)=$1 ORDER BY tgname COLLATE "C"`, [prefix]);
+    WHERE n.nspname='public' AND NOT t.tgisinternal AND starts_with(tgname,$1) ORDER BY tgname COLLATE "C"`, [`${prefix}_`]);
   const routines = await client.query(`SELECT pg_get_functiondef(p.oid) AS definition FROM pg_proc p
-    JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND left(p.proname,3)=$1
-    ORDER BY p.proname COLLATE "C"`, [prefix]);
+    JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND starts_with(p.proname,$1)
+    ORDER BY p.proname COLLATE "C"`, [`${prefix}_`]);
   return Object.fromEntries(Object.entries({ constraints, indexes, triggers, routines }).map(([kind, result]) =>
     [kind, createHash("sha256").update(JSON.stringify(result.rows)).digest("hex")]));
 }

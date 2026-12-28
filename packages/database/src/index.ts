@@ -8,3 +8,6 @@ export * from "./products.js";
 export * from "./warehouses.js";
 export * from "./inventory.js";
 export * from "./commercial.js";
+export * from "./customers.js";
+export * from "./sales.js";
+export * from "./transfers.js";

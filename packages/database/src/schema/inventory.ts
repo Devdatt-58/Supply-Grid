@@ -1,10 +1,12 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import {
   bigint, bigserial, boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgTable,
-  primaryKey, text, timestamp, unique, uuid,
+  primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { memberships, organizations } from "./organizations.js";
 import { productVariants } from "./products.js";
+import { salesOrderItems } from "./sales.js";
+import { stockTransferItems } from "./transfers.js";
 import { warehouses } from "./warehouses.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -183,7 +185,7 @@ export const stockAdjustments = pgTable("stock_adjustments", {
 
 export const stockReservations = pgTable("stock_reservations", {
   ...scope(), id: uuid().primaryKey().defaultRandom(), version: version(),
-  fixtureOwnerId: uuid("fixture_owner_id").notNull(), original: quantity("original"),
+  fixtureOwnerId: uuid("fixture_owner_id"), salesItemId: uuid("sales_item_id"), transferItemId: uuid("transfer_item_id"), original: quantity("original"),
   released: quantity("released").default(zero), consumed: quantity("consumed").default(zero),
   minShelfLife: integer("min_shelf_life").notNull().default(0),
   status: text().notNull().default("active"), expiresAt: at("expires_at"),
@@ -192,6 +194,12 @@ export const stockReservations = pgTable("stock_reservations", {
   unique("stock_reservation_scope").on(t.organizationId, t.warehouseId, t.variantId, t.id),
   index("stock_reservation_owner").on(t.organizationId, t.fixtureOwnerId),
   index("stock_reservation_expiry").on(t.organizationId, t.status, t.expiresAt, t.id),
+  uniqueIndex("stock_reservation_active_sales_item").on(t.organizationId, t.salesItemId).where(sql`${t.status} = 'active'`),
+  uniqueIndex("stock_reservation_active_transfer_item").on(t.organizationId, t.transferItemId).where(sql`${t.status} = 'active'`),
+  foreignKey({ name: "stock_reservation_sales_item_fk", columns: [t.organizationId, t.warehouseId, t.variantId, t.salesItemId],
+    foreignColumns: [salesOrderItems.organizationId, salesOrderItems.warehouseId, salesOrderItems.variantId, salesOrderItems.id] }),
+  foreignKey({ name: "stock_reservation_transfer_item_fk", columns: [t.organizationId, t.warehouseId, t.variantId, t.transferItemId],
+    foreignColumns: [stockTransferItems.organizationId, stockTransferItems.sourceWarehouseId, stockTransferItems.variantId, stockTransferItems.id] }),
   foreignKey({ name: "stock_reservation_balance_fk", columns: [t.organizationId, t.warehouseId, t.variantId],
     foreignColumns: [inventoryBalances.organizationId, inventoryBalances.warehouseId, inventoryBalances.variantId] }),
   check("stock_reservation_quantities", sql`${t.original} > 0 AND ${t.released} >= 0 AND ${t.consumed} >= 0
@@ -200,6 +208,7 @@ export const stockReservations = pgTable("stock_reservations", {
     AND ((${t.status} = 'active' AND ${t.released} < ${t.original} - ${t.consumed}) OR
       (${t.status} IN ('closed','expired') AND ${t.released} = ${t.original} - ${t.consumed}))`),
   check("stock_reservation_shelf_life", sql`${t.minShelfLife} BETWEEN 0 AND 3650`),
+  check("stock_reservation_exactly_one_owner", sql`num_nonnulls(${t.fixtureOwnerId},${t.salesItemId},${t.transferItemId}) = 1`),
 ]);
 
 export const reservationAllocations = pgTable("reservation_allocations", {

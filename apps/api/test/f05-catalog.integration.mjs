@@ -56,7 +56,8 @@ test("F05 catalog master workflows on guarded PostgreSQL", async (context) => {
     await request(`${b}/categories`, warehouse, 404);
     await request(`${a}/brands`, warehouse, 403, { body: brand("Forbidden") });
     assert.deepEqual((await request(a, warehouse, 200)).data.permissions, [
-      "inventory:adjust:approve", "inventory:adjust:request", "inventory:read", "product:read", "purchase:receive", "warehouse:read",
+      "inventory:adjust:approve", "inventory:adjust:request", "inventory:read", "product:read", "purchase:receive", "sales:dispatch", "sales:fulfill",
+      "transfer:create", "transfer:dispatch", "transfer:read", "transfer:receive", "warehouse:read",
     ]);
   });
 

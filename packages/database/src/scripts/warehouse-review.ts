@@ -12,7 +12,7 @@ export const warehouseEntrypoints = ["f06_grant_scope", "f06_member_locations", 
 
 // Deparsed definitions include ordered index keys, check expressions, referential actions,
 // trigger conditions/events, and full routine declarations and bodies.
-export async function warehouseDefinitionHashes(client: Client, hasInventory = false, hasProcurement = false) {
+export async function warehouseDefinitionHashes(client: Client, hasInventory = false, hasProcurement = false, hasFulfillment = false, hasReturns = false, hasTransfers = false) {
   const constraints = await client.query(`SELECT conname, convalidated, condeferrable, condeferred,
     replace(pg_get_constraintdef(c.oid), 'public.', '') AS definition
     FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
@@ -25,7 +25,10 @@ export async function warehouseDefinitionHashes(client: Client, hasInventory = f
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND NOT t.tgisinternal AND (NOT $2::boolean OR left(tgname,4)<>'f07_')
       AND (c.relname=ANY($1::text[]) OR left(tgname,4)='f06_') AND (NOT $3::boolean OR left(tgname,4)<>'f09_')
-    ORDER BY tgname COLLATE "C"`, [tables, hasInventory, hasProcurement]);
+      AND (NOT $4::boolean OR NOT starts_with(tgname,'f10_sales_'))
+      AND (NOT $5::boolean OR NOT starts_with(tgname,'f10_return_'))
+      AND (NOT $6::boolean OR NOT starts_with(tgname,'f11_'))
+    ORDER BY tgname COLLATE "C"`, [tables, hasInventory, hasProcurement, hasFulfillment, hasReturns, hasTransfers]);
   const routines = await client.query(`SELECT pg_get_functiondef(p.oid) AS definition FROM pg_proc p
     JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND left(proname,4)='f06_'
     ORDER BY proname COLLATE "C"`);
@@ -33,9 +36,9 @@ export async function warehouseDefinitionHashes(client: Client, hasInventory = f
     [kind, createHash("sha256").update(JSON.stringify(result.rows)).digest("hex")]));
 }
 
-export async function reviewWarehouses(client: Client, target: Target, hasInventory = false, hasProcurement = false) {
+export async function reviewWarehouses(client: Client, target: Target, hasInventory = false, hasProcurement = false, hasFulfillment = false, hasReturns = false, hasTransfers = false) {
   const { runtime, helper } = targets[target];
-  const hashes = await warehouseDefinitionHashes(client, hasInventory, hasProcurement);
+  const hashes = await warehouseDefinitionHashes(client, hasInventory, hasProcurement, hasFulfillment, hasReturns, hasTransfers);
   assert.deepEqual(hashes, {
     constraints: "1ed217f8cba310738468b96ea36bfd93a895522804d87398e84bf9a2fbdc4024",
     indexes: "3efc9bc033d3e56cd0c751088a0aac5f388e276ba5ed66cc33eebcc82a358e99",

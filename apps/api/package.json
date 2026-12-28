@@ -28,6 +28,8 @@
     "test:warehouses:integration": "node --test test/f06-warehouses.integration.mjs",
     "test:inventory:integration": "node --test test/f07-inventory.integration.mjs",
     "test:procurement:integration": "node --test --test-concurrency=1 test/f08-suppliers.integration.mjs test/f09-procurement.integration.mjs",
+    "test:sales:integration": "node --test --test-concurrency=1 test/f10-sales.integration.mjs",
+    "test:transfers:integration": "node --test --test-concurrency=1 test/f11-transfers.integration.mjs",
     "test:catalog:integration": "node --test test/f05-catalog.integration.mjs test/f05-products.integration.mjs"
   },
   "dependencies": {

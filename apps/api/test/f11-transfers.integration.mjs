@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { inventoryHttpFixture } from "./f07-http-fixtures.mjs";
+
+test("F11 compiled transfer API preserves scope, conservation, and immutable receipt identity", async () => {
+  const f = await inventoryHttpFixture("127.0.0.18");
+  const sku = await f.product("TRANSFER-HTTP");
+  const path = `${f.root}/transfers`;
+  const endpoints = { sourceWarehouseId: f.central.id, destinationWarehouseId: f.north.id };
+  const reason = "Verify balancing stock at the north warehouse";
+  await f.move(f.owner, "opening-stock", 201, f.opening(sku, f.central.id, { accepted: "800", quarantined: "0" }));
+  await f.move(f.owner, "opening-stock", 201, f.opening(sku, f.north.id, { accepted: "50", quarantined: "0" }));
+  await f.expect(path, f.staff, 404, { key: randomUUID(), body: { ...endpoints, reason, lines: [{ variantId: sku.variantId, quantity: "300" }] } });
+  const { id } = await f.expect(path, f.owner, 201, { key: randomUUID(), body: { ...endpoints, reason, lines: [{ variantId: sku.variantId, quantity: "300" }] } });
+  const record = `${path}/${id}`;
+  const get = (actor = f.owner) => f.expect(record, actor, 200);
+  const action = (name, actor, status, version, input = {}, key = randomUUID()) => f.expect(`${record}/${name}`, actor, status, { key, body: { version, reason, ...input } });
+  const stock = async (warehouseId) => (await f.expect(`${f.inventory}/balances?warehouseId=${warehouseId}&variantId=${sku.variantId}`, f.owner, 200)).items[0];
+  const requested = await get();
+  assert.equal((await stock(f.central.id)).reserved, "0");
+  await action("approve", f.ops, 403, requested.version);
+  await f.expect(`${f.root}/transfer-approval-grants`, f.owner, 200, { method: "PUT", key: randomUUID(), body: {
+    ...endpoints, membershipId: f.opsId, action: "approve", maximum: "1000",
+  } });
+  await action("approve", f.ops, 200, requested.version);
+  const reserved = await get();
+  assert.equal((await stock(f.central.id)).reserved, "300");
+  await action("dispatch", f.staff, 404, reserved.version, { reference: "SHIP-001" });
+  await action("dispatch", f.owner, 200, reserved.version, { reference: "SHIP-001" });
+  const transit = await get();
+  assert.equal(transit.lots[0].outstanding, "300");
+  assert.equal((await get(f.staff)).lots[0].unitCost, undefined);
+  await action("cancel", f.owner, 409, transit.version);
+  const lots = [{ lotId: transit.lots[0].id, accepted: "180", quarantined: "20" }];
+  await action("receipts", f.staff, 404, transit.version, { reference: "PART-001", items: lots });
+  const key = randomUUID();
+  const received = await action("receipts", f.owner, 201, transit.version, { reference: "PART-001", items: lots }, key);
+  assert.deepEqual(await action("receipts", f.owner, 201, transit.version, { reference: "PART-001", items: lots }, key), received);
+  const partial = await get();
+  assert.equal(partial.lots[0].outstanding, "100");
+  const over = await action("receipts", f.owner, 409, partial.version, { reference: "PART-002", items: [{ ...lots[0], accepted: "101", quarantined: "0" }] });
+  assert.equal(over.code, "TRANSFER_QUANTITY_CONFLICT");
+  await action("receipts", f.owner, 201, partial.version, { reference: "PART-002", items: [{ ...lots[0], accepted: "100", quarantined: "0" }] });
+  await action("close", f.owner, 200, (await get()).version);
+  assert.equal((await get()).status, "closed");
+  const source = await stock(f.central.id);
+  const target = await stock(f.north.id);
+  assert.deepEqual([source.physical, source.reserved, target.physical, target.unusable], ["500", "0", "350", "20"]);
+  assert.equal((await f.expect(`${record}/receipts`, f.owner, 200)).items.length, 2);
+});

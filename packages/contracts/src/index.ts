@@ -10,6 +10,9 @@ export * from './warehouses.js';
 export * from './inventory.js';
 export * from './suppliers.js';
 export * from './procurement.js';
+export * from './customers.js';
+export * from './sales.js';
+export * from './transfers.js';
 
 export const requestIdHeader = 'x-request-id';
 export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
@@ -25,6 +28,8 @@ export const errorStatuses = {
   INTERNAL_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
   INSUFFICIENT_STOCK: 409,
+  TRANSFER_CAPACITY_EXCEEDED: 409,
+  TRANSFER_QUANTITY_CONFLICT: 409,
   INVALID_ORDER_TRANSITION: 409,
   DUPLICATE_SKU: 409,
   DUPLICATE_BARCODE: 409,

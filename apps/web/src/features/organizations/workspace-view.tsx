@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Boxes, ChevronDown, ClipboardList, LayoutDashboard, Menu, Package, Settings2, ShoppingCart, Truck, Users, Warehouse, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Boxes, ChevronDown, ClipboardList, FileText, LayoutDashboard, Menu, Package, Settings2, ShoppingCart, Truck, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import type { CatalogKind, OrganizationProfile } from "@supplygrid/contracts";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,9 @@ import { SignOut } from "@/features/auth/components/sign-out";
 import { CatalogView, catalogTitles } from "@/features/catalog/catalog-view";
 import { ProductView, productTitles, type ProductRoute } from "@/features/catalog/product-view";
 import { EmployeeView, type EmployeeRoute } from "@/features/employees/employee-view";
+import { CustomerView, customerTitles, type CustomerRoute } from "@/features/commercial/customer-view";
+import { SalesView, salesTitle, type SalesRoute } from "@/features/commercial/sales-view";
+import { TransferView, transferTitle, type TransferRoute } from "@/features/commercial/transfer-view";
 import { SupplierView, supplierTitles, type SupplierRoute } from "@/features/commercial/supplier-view";
 import { PurchaseView, purchaseTitles, type PurchaseRoute } from "@/features/commercial/purchase-view";
 import { InventorySurface, inventoryTitles, type InventoryRoute } from "@/features/inventory/inventory-view";
@@ -24,7 +27,7 @@ import { organizationsPath } from "./organization-selector";
 import { WorkspaceBoundary } from "./workspace-boundary";
 import { panelClass } from "./workspace-fields";
 
-type Page = "dashboard" | "resume" | "settings" | "employees" | "products" | "warehouses" | "inventory" | "suppliers" | "purchases";
+type Page = "dashboard" | "resume" | "settings" | "employees" | "products" | "warehouses" | "inventory" | "suppliers" | "purchases" | "customers" | "sales" | "transfers";
 type Identity = { id: string; slug: string; viewer: string };
 type WorkspaceRoute = { page: Page; path: string; label: string; icon: LucideIcon };
 type WorkspaceNavigation = { workspace: OrganizationProfile; viewer: string; page: Page; routes: WorkspaceRoute[] };
@@ -32,7 +35,7 @@ const desktopViewport = "(min-width: 901px)";
 
 const titles: Record<Page, string> = {
   dashboard: "Workspace overview", resume: "Resume setup", settings: "Business settings", employees: "Employees", products: "Products",
-  warehouses: "Warehouses", inventory: "Inventory", suppliers: "Suppliers", purchases: "Purchase orders",
+  warehouses: "Warehouses", inventory: "Inventory", suppliers: "Suppliers", purchases: "Purchase orders", customers: "Customers", sales: "Sales orders", transfers: "Stock transfers",
 };
 const employeeTitles = {
   list: "Employees", detail: "Employee details", invite: "Invite employee",
@@ -42,13 +45,14 @@ const profilePath = "/settings/profile";
 
 type WorkspaceProps = { identity: Identity; page: Page; employeeRoute?: EmployeeRoute; catalogKind?: CatalogKind;
   catalogRoute?: ProductRoute; warehouseRoute?: WarehouseRoute; inventoryRoute?: InventoryRoute; supplierRoute?: SupplierRoute;
-  purchaseRoute?: PurchaseRoute };
+  purchaseRoute?: PurchaseRoute; customerRoute?: CustomerRoute; salesRoute?: SalesRoute; transferRoute?: TransferRoute };
 
 export function WorkspaceView(props: WorkspaceProps) {
   return <WorkspaceBoundary key={props.identity.id}><WorkspaceContent {...props} /></WorkspaceBoundary>;
 }
 
-function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogRoute, warehouseRoute, inventoryRoute, supplierRoute, purchaseRoute }: WorkspaceProps) {
+function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogRoute, warehouseRoute, inventoryRoute, supplierRoute,
+  purchaseRoute, customerRoute, salesRoute, transferRoute }: WorkspaceProps) {
   const workspace = useQuery({
     queryKey: workspaceDataKey(identity.viewer, identity.id),
     queryFn: ({ signal }) => fetchWorkspace(identity.id, signal),
@@ -68,7 +72,8 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
   const title = employeeRoute ? employeeTitles[employeeRoute.view] : catalogKind ? catalogTitles[catalogKind]
     : catalogRoute ? productTitles[catalogRoute.view] : warehouseRoute ? warehouseTitles[warehouseRoute.view]
       : inventoryRoute ? inventoryTitles[inventoryRoute.view] : supplierRoute ? supplierTitles[supplierRoute.view]
-        : purchaseRoute ? purchaseTitles[purchaseRoute.view] : titles[page];
+        : purchaseRoute ? purchaseTitles[purchaseRoute.view] : customerRoute ? customerTitles[customerRoute.view]
+          : salesRoute ? salesTitle(salesRoute) : transferRoute ? transferTitle(transferRoute) : titles[page];
   const hasWarehouses = data.permissions.includes("warehouse:read");
   const hasInventory = data.permissions.includes("inventory:read") || data.permissions.includes("inventory:availability:read");
   const routes: WorkspaceRoute[] = [
@@ -77,9 +82,13 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
     ...(hasWarehouses ? [{ page: "warehouses" as const, path: `${base}/warehouses`, label: "Warehouses", icon: Warehouse }] : []),
     ...(data.permissions.includes("product:read") ? [{ page: "products" as const, path: `${base}/products`, label: "Products", icon: Package }] : []),
     ...(hasInventory ? [{ page: "inventory" as const, path: `${base}/inventory`, label: "Inventory", icon: Boxes }] : []),
+    ...(data.permissions.includes("transfer:read") ? [{ page: "transfers" as const, path: `${base}/transfers`, label: "Transfers", icon: ArrowLeftRight }] : []),
     ...(data.permissions.includes("supplier:read") ? [{ page: "suppliers" as const, path: `${base}/suppliers`, label: "Suppliers", icon: Truck }] : []),
     ...(data.permissions.some((permission) => permission === "purchase:read" || permission === "purchase:receive") ?
       [{ page: "purchases" as const, path: `${base}/purchases`, label: "Purchases", icon: ShoppingCart }] : []),
+    ...(data.permissions.some((permission) => permission === "sales:read" || permission === "sales:fulfill" || permission === "sales:dispatch") ?
+      [{ page: "sales" as const, path: `${base}/sales`, label: "Sales", icon: FileText }] : []),
+    ...(data.permissions.includes("customer:read") ? [{ page: "customers" as const, path: `${base}/customers`, label: "Customers", icon: Users }] : []),
     ...(data.permissions.includes("member:read") ? [{ page: "employees" as const, path: `${base}/employees`, label: "Employees", icon: Users }] : []),
     ...(data.isOwner ? [{ page: "settings" as const, path: `${base}/settings/business`, label: "Business settings", icon: Settings2 }] : []),
   ];
@@ -118,6 +127,9 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
           {inventoryRoute && <InventorySurface workspace={data} viewer={identity.viewer} route={inventoryRoute} />}
           {supplierRoute && <SupplierView key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={supplierRoute} />}
           {purchaseRoute && <PurchaseView key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={purchaseRoute} />}
+          {customerRoute && <CustomerView key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={customerRoute} />}
+          {salesRoute && <SalesView key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={salesRoute} />}
+          {transferRoute && <TransferView key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={transferRoute} />}
           {employeeRoute && <EmployeeView workspace={data} viewer={identity.viewer} route={employeeRoute} />}
           {catalogKind && <CatalogView workspace={data} viewer={identity.viewer} kind={catalogKind} />}
           {catalogRoute && <ProductView workspace={data} viewer={identity.viewer} route={catalogRoute} />}
@@ -152,7 +164,8 @@ function WorkspaceLinks({ page, routes, onNavigate }: Pick<WorkspaceNavigation, 
     </a>
   ));
   const administration = routes.filter(({ page }) => page === "employees" || page === "settings");
-  const operations = routes.filter(({ page }) => page === "products" || page === "warehouses" || page === "inventory" || page === "suppliers" || page === "purchases");
+  const operations = routes.filter(({ page }) => page === "products" || page === "warehouses" || page === "inventory" || page === "suppliers"
+    || page === "purchases" || page === "customers" || page === "sales" || page === "transfers");
   const groupClass = "px-3 pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase";
   return <nav aria-label="Workspace navigation" className="grid gap-1">
     {onNavigate ? <>
