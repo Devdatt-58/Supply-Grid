@@ -25,6 +25,7 @@
     "test:auth:integration": "node --test test/f02-auth.integration.mjs",
     "test:organizations:integration": "node --test test/f03-organizations.integration.mjs",
     "test:employees:integration": "node --test test/f04-employees.integration.mjs",
+    "test:warehouses:integration": "node --test test/f06-warehouses.integration.mjs",
     "test:catalog:integration": "node --test test/f05-catalog.integration.mjs test/f05-products.integration.mjs"
   },
   "dependencies": {

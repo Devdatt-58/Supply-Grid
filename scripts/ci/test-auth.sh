@@ -51,3 +51,4 @@ pnpm test:auth:integration
 pnpm test:organizations:integration
 pnpm test:employees:integration
 pnpm test:catalog:integration
+pnpm test:warehouses:integration

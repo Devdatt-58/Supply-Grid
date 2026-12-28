@@ -64,6 +64,13 @@
       "when": 1798385170464,
       "tag": "0008_f05_products",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798400204926,
+      "tag": "0009_f06_warehouses",
+      "breakpoints": true
     }
   ]
 }

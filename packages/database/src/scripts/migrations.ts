@@ -41,7 +41,7 @@ export async function applyMigrations(client: Client, target: Target, spike = fa
       throw new Error("Foundation object/history mismatch; owner review required.");
     }
     if (spike || applied > 0) {
-      const applicationPlans = ["foundation", "foundation", "auth", "tenancy-base", "tenancy-audit", "tenancy-session", "tenancy", "employees", "masters", "application"] as const;
+      const applicationPlans = ["foundation", "foundation", "auth", "tenancy-base", "tenancy-audit", "tenancy-session", "tenancy", "employees", "masters", "products", "application"] as const;
       const plan = spike && applied > 1 ? "spike" : applicationPlans[applied]!;
       await reviewState(client, target, applied === 0, undefined, plan);
     }
@@ -50,7 +50,7 @@ export async function applyMigrations(client: Client, target: Target, spike = fa
         WHERE n.nspname='public' AND c.relname IN ('accounts','auth_rate_limits','sessions','users','verifications',
           'organizations','memberships','roles','membership_roles','audit_logs','idempotency_keys',
           'permissions','role_permissions','invitations','invitation_budgets','brands','categories','units_of_measure',
-          'products','product_variants','product_barcodes','catalog_imports')`);
+          'products','product_variants','product_barcodes','catalog_imports','warehouses','warehouse_members')`);
       if (unexpected.rows.length) throw new Error("Application objects exist without reviewed history.");
     }
     await migrate(drizzle(client), { migrationsFolder: folder, migrationsSchema: "drizzle", migrationsTable: "__drizzle_migrations" });

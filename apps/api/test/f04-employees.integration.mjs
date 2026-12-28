@@ -43,6 +43,7 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
   const rolePermissions = (role) => [
     ...(role === "operations_manager" ? ["member:read"] : []), "product:read",
     ...(["operations_manager", "sales_employee"].includes(role) ? ["product:sell-price:read"] : []),
+    "warehouse:read",
   ];
 
   async function expect(path, account, status, options = {}) {

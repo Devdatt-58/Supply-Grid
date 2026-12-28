@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { WarehousesModule } from './modules/warehouses/warehouses.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
     OrganizationsModule,
     EmployeesModule,
     CatalogModule,
+    WarehousesModule,
   ],
   controllers: [HealthController],
 })

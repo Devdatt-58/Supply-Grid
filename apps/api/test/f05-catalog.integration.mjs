@@ -55,7 +55,7 @@ test("F05 catalog master workflows on guarded PostgreSQL", async (context) => {
     await request(`${a}/brands`, null, 401);
     await request(`${b}/categories`, warehouse, 404);
     await request(`${a}/brands`, warehouse, 403, { body: brand("Forbidden") });
-    assert.deepEqual((await request(a, warehouse, 200)).data.permissions, ["product:read"]);
+    assert.deepEqual((await request(a, warehouse, 200)).data.permissions, ["product:read", "warehouse:read"]);
   });
 
   await context.test("unit conversions persist as reduced strings and reject invalid input and duplicates", async () => {

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronDown, ClipboardList, LayoutDashboard, Menu, Package, Settings2, Users, type LucideIcon } from "lucide-react";
+import { ChevronDown, ClipboardList, LayoutDashboard, Menu, Package, Settings2, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import type { CatalogKind, OrganizationProfile } from "@supplygrid/contracts";
 import { Button } from "@/components/ui/button";
@@ -13,13 +13,15 @@ import { SignOut } from "@/features/auth/components/sign-out";
 import { CatalogView, catalogTitles } from "@/features/catalog/catalog-view";
 import { ProductView, productTitles, type ProductRoute } from "@/features/catalog/product-view";
 import { EmployeeView, type EmployeeRoute } from "@/features/employees/employee-view";
+import { WarehouseSelector } from "@/features/warehouses/warehouse-selector";
+import { WarehouseView, warehouseTitles, type WarehouseRoute } from "@/features/warehouses/warehouse-view";
 import { BusinessSettings } from "./business-settings";
 import { fetchWorkspace, fetchWorkspaces, workspaceDataKey, workspaceError, workspaceListKey } from "./organization-api";
 import { organizationsPath } from "./organization-selector";
 import { WorkspaceBoundary } from "./workspace-boundary";
 import { panelClass } from "./workspace-fields";
 
-type Page = "dashboard" | "resume" | "settings" | "employees" | "products";
+type Page = "dashboard" | "resume" | "settings" | "employees" | "products" | "warehouses";
 type Identity = { id: string; slug: string; viewer: string };
 type WorkspaceRoute = { page: Page; path: string; label: string; icon: LucideIcon };
 type WorkspaceNavigation = { workspace: OrganizationProfile; viewer: string; page: Page; routes: WorkspaceRoute[] };
@@ -27,6 +29,7 @@ const desktopViewport = "(min-width: 901px)";
 
 const titles: Record<Page, string> = {
   dashboard: "Workspace overview", resume: "Resume setup", settings: "Business settings", employees: "Employees", products: "Products",
+  warehouses: "Warehouses",
 };
 const employeeTitles = {
   list: "Employees", detail: "Employee details", invite: "Invite employee",
@@ -34,13 +37,14 @@ const employeeTitles = {
 };
 const profilePath = "/settings/profile";
 
-type WorkspaceProps = { identity: Identity; page: Page; employeeRoute?: EmployeeRoute; catalogKind?: CatalogKind; catalogRoute?: ProductRoute };
+type WorkspaceProps = { identity: Identity; page: Page; employeeRoute?: EmployeeRoute; catalogKind?: CatalogKind;
+  catalogRoute?: ProductRoute; warehouseRoute?: WarehouseRoute };
 
 export function WorkspaceView(props: WorkspaceProps) {
   return <WorkspaceBoundary key={props.identity.id}><WorkspaceContent {...props} /></WorkspaceBoundary>;
 }
 
-function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogRoute }: WorkspaceProps) {
+function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogRoute, warehouseRoute }: WorkspaceProps) {
   const workspace = useQuery({
     queryKey: workspaceDataKey(identity.viewer, identity.id),
     queryFn: ({ signal }) => fetchWorkspace(identity.id, signal),
@@ -58,10 +62,12 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
   const data = workspace.data;
   const base = `/${identity.slug}`;
   const title = employeeRoute ? employeeTitles[employeeRoute.view] : catalogKind ? catalogTitles[catalogKind]
-    : catalogRoute ? productTitles[catalogRoute.view] : titles[page];
+    : catalogRoute ? productTitles[catalogRoute.view] : warehouseRoute ? warehouseTitles[warehouseRoute.view] : titles[page];
+  const hasWarehouses = data.permissions.includes("warehouse:read");
   const routes: WorkspaceRoute[] = [
     { page: "dashboard", path: `${base}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
     { page: "resume", path: `${base}/onboarding/resume`, label: "Resume setup", icon: ClipboardList },
+    ...(hasWarehouses ? [{ page: "warehouses" as const, path: `${base}/warehouses`, label: "Warehouses", icon: Warehouse }] : []),
     ...(data.permissions.includes("product:read") ? [{ page: "products" as const, path: `${base}/products`, label: "Products", icon: Package }] : []),
     ...(data.permissions.includes("member:read") ? [{ page: "employees" as const, path: `${base}/employees`, label: "Employees", icon: Users }] : []),
     ...(data.isOwner ? [{ page: "settings" as const, path: `${base}/settings/business`, label: "Business settings", icon: Settings2 }] : []),
@@ -83,6 +89,7 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
             <p className="min-w-0 wrap-anywhere text-sm text-muted-foreground">{data.name} <span aria-hidden="true">/</span> {title}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {hasWarehouses && <WarehouseSelector org={identity.id} slug={identity.slug} viewer={identity.viewer} />}
             <ThemeSwitcher />
             <Button variant="ghost" asChild><Link href={profilePath} prefetch={false}>My account</Link></Button>
             <SignOut />
@@ -91,11 +98,12 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-7">
           <div className="space-y-2">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-            {page === "resume" && <p className="text-sm text-muted-foreground">Continue from your last completed step.</p>}
+            {page === "resume" && !warehouseRoute && <p className="text-sm text-muted-foreground">Continue from your last completed step.</p>}
           </div>
           {page === "settings" && (data.isOwner ? <BusinessSettings id={identity.id} viewer={identity.viewer} />
             : <ErrorState title="Settings unavailable" description="Only the workspace owner can manage business settings." />)}
-          {page === "resume" && <OnboardingProgress workspace={data} />}
+          {page === "resume" && !warehouseRoute && <OnboardingProgress workspace={data} />}
+          {warehouseRoute && <WarehouseView workspace={data} viewer={identity.viewer} route={warehouseRoute} />}
           {employeeRoute && <EmployeeView workspace={data} viewer={identity.viewer} route={employeeRoute} />}
           {catalogKind && <CatalogView workspace={data} viewer={identity.viewer} kind={catalogKind} />}
           {catalogRoute && <ProductView workspace={data} viewer={identity.viewer} route={catalogRoute} />}
@@ -130,7 +138,7 @@ function WorkspaceLinks({ page, routes, onNavigate }: Pick<WorkspaceNavigation, 
     </a>
   ));
   const administration = routes.filter(({ page }) => page === "employees" || page === "settings");
-  const operations = routes.filter(({ page }) => page === "products");
+  const operations = routes.filter(({ page }) => page === "products" || page === "warehouses");
   const groupClass = "px-3 pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase";
   return <nav aria-label="Workspace navigation" className="grid gap-1">
     {onNavigate ? <>
@@ -262,8 +270,14 @@ function OnboardingProgress({ workspace }: { workspace: OrganizationProfile }) {
           </li>
         ))}
       </ol>
-      {!workspace.onboarding.employees && workspace.permissions.includes("invitation:create") &&
-        <Button asChild className="mt-3"><a href={`/${workspace.slug}/employees/invite`}>Invite your team</a></Button>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!workspace.onboarding.warehouse && workspace.permissions.includes("warehouse:write") &&
+          <Button asChild><a href={`/${workspace.slug}/onboarding/warehouse`}>Create your first warehouse</a></Button>}
+        {workspace.onboarding.warehouse && !workspace.onboarding.catalog && workspace.permissions.includes("product:write") &&
+          <Button asChild><a href={`/${workspace.slug}/products`}>Set up your catalog</a></Button>}
+        {!workspace.onboarding.employees && workspace.permissions.includes("invitation:create") &&
+          <Button asChild variant="outline"><a href={`/${workspace.slug}/employees/invite`}>Invite your team</a></Button>}
+      </div>
       <p className="mt-3 text-sm text-muted-foreground">Pending steps become available as their features are released.</p>
     </section>
   );
