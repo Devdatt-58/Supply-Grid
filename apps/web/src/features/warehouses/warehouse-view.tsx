@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/
 import { TextField } from "@/components/ui/field";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/status-state";
 import { Table, TableCell, TableHead } from "@/components/ui/table";
+import { InventorySurface } from "@/features/inventory/inventory-view";
 import { panelClass } from "@/features/organizations/workspace-fields";
 import {
   archiveWarehouse, fetchWarehouse, listWarehouses, memberWarehouseState, replaceWarehouseAssignments,
@@ -137,7 +138,7 @@ function WarehouseRecord({ workspace, viewer, id, view }: Props & { id: string; 
         </Button>)}
       </nav>
       {view === "detail" && <WarehouseOverview warehouse={warehouse} />}
-      {view === "inventory" && <EmptyState title="Inventory is unavailable" description="Stock appears here when inventory is enabled." />}
+      {view === "inventory" && <InventorySurface workspace={workspace} viewer={viewer} route={{ view: "balances", warehouseId: id }} />}
       {view === "capacity" && <CapacityCard warehouse={warehouse} editPath={canWrite ? `${current}/edit` : undefined} />}
       {view === "staff" && (canManage ? <Staff workspace={workspace} viewer={viewer} id={id} /> :
         <ErrorState title="Staff unavailable" description="Warehouse staff access requires current management permission." />)}

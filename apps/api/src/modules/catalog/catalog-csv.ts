@@ -9,26 +9,29 @@ function invalidCsv(message: string): never {
   throw new PublicApiException('VALIDATION_ERROR', message);
 }
 
-export function parseCatalogCsv(buffer: Buffer) {
-  if (!buffer.length || buffer.length > csvLimits.bytes) invalidCsv('Choose a UTF-8 CSV file of up to 2 MiB.');
+export function parseCatalogCsv(buffer: Buffer, limits: { bytes: number; records: number; columns: number; fieldBytes: number } = csvLimits) {
+  const format = new Intl.NumberFormat('en-US');
+  const fileLimit = limits === csvLimits ? '2 MiB' : `${format.format(limits.bytes / 1024)} KiB`;
+  if (!buffer.length || buffer.length > limits.bytes) invalidCsv(`Choose a UTF-8 CSV file of up to ${fileLimit}.`);
   let source: string;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
   catch { return invalidCsv('The CSV must be valid UTF-8.'); }
   let rows: string[][];
   try {
-    rows = parse(source, { bom: true, to: csvLimits.records + 2, max_record_size: csvLimits.bytes,
+    rows = parse(source, { bom: true, to: limits.records + 2, max_record_size: limits.bytes,
       skip_empty_lines: true, relax_column_count: false }) as string[][];
   } catch (error) {
     const record = error && typeof error === 'object' && 'records' in error && typeof error.records === 'number' ? error.records + 1 : 1;
     return invalidCsv(`Check CSV quoting and column count near record ${record}.`);
   }
   const [headers, ...data] = rows;
-  if (!headers?.length || headers.length > csvLimits.columns || !data.length || data.length > csvLimits.records) {
-    return invalidCsv('Include a header, up to 32 columns and 1 to 1,000 data records.');
+  if (!headers?.length || headers.length > limits.columns || !data.length || data.length > limits.records) {
+    return invalidCsv(`Include a header, up to ${limits.columns} columns and 1 to ${format.format(limits.records)} data records.`);
   }
   for (const [index, row] of rows.entries()) {
-    if (row.some((cell) => cell.includes('\0') || Buffer.byteLength(cell) > csvLimits.fieldBytes)) {
-      return invalidCsv(`Record ${index + 1} contains a field larger than 4 KiB or an invalid character.`);
+    if (row.some((cell) => cell.includes('\0') || Buffer.byteLength(cell) > limits.fieldBytes)) {
+      const fieldLimit = limits === csvLimits ? '4 KiB' : `${format.format(limits.fieldBytes)} bytes`;
+      return invalidCsv(`Record ${index + 1} contains a field larger than ${fieldLimit} or an invalid character.`);
     }
   }
   if (headers.some((label) => !label.trim())) return invalidCsv('Every CSV column must have a heading.');

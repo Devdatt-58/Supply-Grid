@@ -7,13 +7,13 @@ export const catalogBaseUnits = { count: "Piece", mass: "Milligram", volume: "Mi
 export const catalogDimensionSchema = z.enum(["count", "mass", "volume"]);
 export const maxCatalogFactor = 1_000_000_000_000n;
 export const maxPackMultiple = 1_000_000n;
-const maxBaseQuantity = 9_223_372_036_854_775_807n;
+export const maxBaseQuantity = 9_223_372_036_854_775_807n;
 
 const positiveInteger = (maximum: bigint) => z.string().regex(/^[1-9][0-9]{0,18}$/)
   .refine((value) => /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= maximum, "Value exceeds the supported limit.");
 const factor = positiveInteger(maxCatalogFactor);
 const pack = positiveInteger(maxPackMultiple);
-const quantity = z.string().regex(/^(0|[1-9][0-9]{0,18})(\.[0-9]{1,9})?$/);
+export const catalogQuantitySchema = z.string().regex(/^(0|[1-9][0-9]{0,18})(\.[0-9]{1,9})?$/);
 const name = z.string().max(512).transform((value) => value.trim().replace(/\s+/gu, " ").normalize("NFC"))
   .pipe(z.string().min(1).max(120).regex(/^[^\p{Cc}\p{Cs}]+$/u, "Use a valid name."));
 const code = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).transform((value) => value.toUpperCase());
@@ -63,7 +63,7 @@ export type CatalogEdit = z.infer<typeof editUnitSchema | typeof editCategorySch
 
 /** Converts a decimal amount in sellable units or packs to a positive inventory quantity. */
 export function toInventoryBaseQuantity(amount: string, factorNumerator: string, factorDenominator: string, packMultiple = "1"): string | null {
-  if (!quantity.safeParse(amount).success || !factor.safeParse(factorNumerator).success ||
+  if (!catalogQuantitySchema.safeParse(amount).success || !factor.safeParse(factorNumerator).success ||
       !factor.safeParse(factorDenominator).success || !pack.safeParse(packMultiple).success) return null;
   const [whole, fraction = ""] = amount.split(".");
   const scaled = BigInt(`${whole}${fraction}`) * BigInt(factorNumerator) * BigInt(packMultiple);

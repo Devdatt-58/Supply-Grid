@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { f04Permissions } from "./employees.js";
+import { inventoryPermissions } from "./inventory.js";
 
 export const permissionSchema = z.enum([...f04Permissions, "product:read", "product:write", "product:sell-price:read",
   "product:purchase-price:read", "product:import", "product:export",
-  "warehouse:read", "warehouse:write", "warehouse:archive", "warehouse:staff:manage"]);
+  "warehouse:read", "warehouse:write", "warehouse:archive", "warehouse:staff:manage", ...inventoryPermissions]);
 export type Permission = z.infer<typeof permissionSchema>;

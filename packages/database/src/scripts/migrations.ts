@@ -41,7 +41,8 @@ export async function applyMigrations(client: Client, target: Target, spike = fa
       throw new Error("Foundation object/history mismatch; owner review required.");
     }
     if (spike || applied > 0) {
-      const applicationPlans = ["foundation", "foundation", "auth", "tenancy-base", "tenancy-audit", "tenancy-session", "tenancy", "employees", "masters", "products", "application"] as const;
+      const applicationPlans = ["foundation", "foundation", "auth", "tenancy-base", "tenancy-audit", "tenancy-session",
+        "tenancy", "employees", "masters", "products", "warehouses", "application"] as const;
       const plan = spike && applied > 1 ? "spike" : applicationPlans[applied]!;
       await reviewState(client, target, applied === 0, undefined, plan);
     }

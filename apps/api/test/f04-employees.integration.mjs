@@ -41,10 +41,17 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
   const roleMembers = new Map();
   const tokens = new Set();
   const rolePermissions = (role) => [
+    ...({
+      operations_manager: ["inventory:adjust:approve", "inventory:read"],
+      warehouse_manager: ["inventory:adjust:approve", "inventory:adjust:request", "inventory:read"],
+      procurement_manager: ["inventory:availability:read"],
+      sales_employee: ["inventory:availability:read"],
+      inventory_staff: ["inventory:adjust:request", "inventory:count", "inventory:read"],
+    })[role],
     ...(role === "operations_manager" ? ["member:read"] : []), "product:read",
     ...(["operations_manager", "sales_employee"].includes(role) ? ["product:sell-price:read"] : []),
     "warehouse:read",
-  ];
+  ].sort();
 
   async function expect(path, account, status, options = {}) {
     const response = await call(path, { cookie: account?.cookie, ...options });
@@ -142,7 +149,8 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
   await context.test("role replacement is fresh, deactivation is tenant-local, and reinvitation discards historical grants", async () => {
     const id = roleMembers.get("operations_manager");
     await expect(path + "/members/" + id + "/roles", owner, 200, { method: "PATCH", body: { roles: ["operations_manager", "inventory_staff"] } });
-    assert.deepEqual((await expect(path, operations, 200)).data.permissions, rolePermissions("operations_manager"));
+    const combinedPermissions = [...new Set([...rolePermissions("operations_manager"), ...rolePermissions("inventory_staff")])].sort();
+    assert.deepEqual((await expect(path, operations, 200)).data.permissions, combinedPermissions);
     await expect(path + "/members/" + id + "/roles", owner, 200, { method: "PATCH", body: { roles: ["inventory_staff"] } });
     await expect(path + "/members", operations, 403);
     await expect(path + "/members/" + id, owner, 200, { method: "DELETE" });

@@ -20,7 +20,7 @@ const exposed = {
   f04_revoke: "uuid, text, uuid, text",
 };
 
-export async function reviewEmployeeCatalog(client: Client, target: Target, hasProducts = false, hasWarehouses = false) {
+export async function reviewEmployeeCatalog(client: Client, target: Target, hasProducts = false, hasWarehouses = false, hasInventory = false) {
   const { runtime, helper } = targets[target];
   const policies = await client.query(`SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
     p.polname AS policy, p.polcmd = '*' AND p.polpermissive AS all_commands, p.polroles = ARRAY[$2::regrole::oid] AS helper,
@@ -68,13 +68,16 @@ export async function reviewEmployeeCatalog(client: Client, target: Target, hasP
     membership_roles: ["membership_id"],
     memberships: ["status", "updated_at"],
     organizations: ["archived_at", ...(hasProducts ? ["catalog_completed_at", "catalog_currency_locked"] : []),
-      "currency", "employees_completed_at", "name", "owner_membership_id", "status", "timezone", "updated_at",
+      "currency", "employees_completed_at", "name", ...(hasInventory ? ["opening_stock_completed_at"] : []),
+      "owner_membership_id", "status", "timezone", "updated_at",
       ...(hasWarehouses ? ["warehouse_completed_at"] : [])],
   };
   assert.deepEqual(protectedColumns.rows, [
     ...Object.entries(expectedUpdates).flatMap(([relation, columns]) =>
       columns.map((column_name) => ({ relation, column_name, privilege: "UPDATE", helper: true }))),
-    ...["expires_at", "id", "user_id"].map((column_name) => ({ relation: "sessions", column_name, privilege: "SELECT", helper: true })),
+    ...["expires_at", "id"].map((column_name) => ({ relation: "sessions", column_name, privilege: "SELECT", helper: true })),
+    ...(hasInventory ? [{ relation: "sessions", column_name: "updated_at", privilege: "UPDATE", helper: true }] : []),
+    { relation: "sessions", column_name: "user_id", privilege: "SELECT", helper: true },
     ...["email", "email_verified", "id", "name"].map((column_name) => ({ relation: "users", column_name, privilege: "SELECT", helper: true })),
     { relation: "users", column_name: "updated_at", privilege: "UPDATE", helper: true },
   ]);

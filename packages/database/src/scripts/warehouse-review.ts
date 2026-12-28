@@ -12,7 +12,7 @@ export const warehouseEntrypoints = ["f06_grant_scope", "f06_member_locations", 
 
 // Deparsed definitions include ordered index keys, check expressions, referential actions,
 // trigger conditions/events, and full routine declarations and bodies.
-export async function warehouseDefinitionHashes(client: Client) {
+export async function warehouseDefinitionHashes(client: Client, hasInventory = false) {
   const constraints = await client.query(`SELECT conname, convalidated, condeferrable, condeferred,
     replace(pg_get_constraintdef(c.oid), 'public.', '') AS definition
     FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
@@ -23,8 +23,9 @@ export async function warehouseDefinitionHashes(client: Client) {
     ORDER BY i.relname COLLATE "C"`, [tables]);
   const triggers = await client.query(`SELECT tgname, tgenabled, replace(pg_get_triggerdef(t.oid), 'public.', '') AS definition
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='public' AND NOT t.tgisinternal AND (c.relname=ANY($1::text[]) OR left(tgname,4)='f06_')
-    ORDER BY tgname COLLATE "C"`, [tables]);
+    WHERE n.nspname='public' AND NOT t.tgisinternal AND (NOT $2::boolean OR left(tgname,4)<>'f07_')
+      AND (c.relname=ANY($1::text[]) OR left(tgname,4)='f06_')
+    ORDER BY tgname COLLATE "C"`, [tables, hasInventory]);
   const routines = await client.query(`SELECT pg_get_functiondef(p.oid) AS definition FROM pg_proc p
     JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND left(proname,4)='f06_'
     ORDER BY proname COLLATE "C"`);
@@ -32,9 +33,9 @@ export async function warehouseDefinitionHashes(client: Client) {
     [kind, createHash("sha256").update(JSON.stringify(result.rows)).digest("hex")]));
 }
 
-export async function reviewWarehouses(client: Client, target: Target) {
+export async function reviewWarehouses(client: Client, target: Target, hasInventory = false) {
   const { runtime, helper } = targets[target];
-  const hashes = await warehouseDefinitionHashes(client);
+  const hashes = await warehouseDefinitionHashes(client, hasInventory);
   assert.deepEqual(hashes, {
     constraints: "1ed217f8cba310738468b96ea36bfd93a895522804d87398e84bf9a2fbdc4024",
     indexes: "3efc9bc033d3e56cd0c751088a0aac5f388e276ba5ed66cc33eebcc82a358e99",
