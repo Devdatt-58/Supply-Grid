@@ -6,3 +6,5 @@ export * from "./catalog.js";
 export * from "./products.js";
 export * from "./warehouses.js";
 export * from "./inventory.js";
+export * from "./suppliers.js";
+export * from "./procurement.js";

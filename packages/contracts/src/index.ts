@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export type { ZodType } from 'zod';
 export * from './auth.js';
 export * from './organizations.js';
 export * from './employees.js';
@@ -7,6 +8,8 @@ export * from './permissions.js';
 export * from './products.js';
 export * from './warehouses.js';
 export * from './inventory.js';
+export * from './suppliers.js';
+export * from './procurement.js';
 
 export const requestIdHeader = 'x-request-id';
 export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);

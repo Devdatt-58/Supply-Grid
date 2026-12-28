@@ -10,6 +10,10 @@ import { catalogMasterRoutines, catalogRelations, reviewCatalogMasters } from ".
 import { productRoutines, productRelations, reviewCatalogProducts } from "./product-review.js";
 import { reviewWarehouses, warehouseEntrypoints, warehouseRelations } from "./warehouse-review.js";
 import { inventoryEntrypoints, inventoryRelations, inventoryTestRelations, reviewInventory } from "./inventory-review.js";
+import {
+  procurementEntrypoints, procurementRelations, procurementTriggerRoutines, reviewProcurement, reviewSuppliers,
+  supplierEntrypoints, supplierRelations, supplierTriggerRoutines,
+} from "./commercial-review.js";
 
 export { assertReviewedMigration, reviewedHash, reviewedTimestamp } from "./reviewed-files.js";
 
@@ -33,7 +37,9 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   plan: MigrationPlan = "foundation"): Promise<void> {
   stage("reviewed migration files");
   if (plan === "spike" && target !== "test") throw new Error("F02.01 requires the test target.");
-  const hasInventory = plan === "application";
+  const hasProcurement = plan === "application";
+  const hasSuppliers = hasProcurement || plan === "suppliers";
+  const hasInventory = hasSuppliers || plan === "inventory";
   const hasWarehouses = hasInventory || plan === "warehouses";
   const hasProducts = hasWarehouses || plan === "products";
   const hasCatalog = hasProducts || plan === "masters";
@@ -84,6 +90,8 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
     ...(hasProducts ? productRelations.map((name) => `public.${name}`) : []),
     ...(hasWarehouses ? warehouseRelations.map((name) => `public.${name}`) : []),
     ...(hasInventory ? [...inventoryRelations, ...(target === "test" ? inventoryTestRelations : [])].map((name) => `public.${name}`) : []),
+    ...(hasSuppliers ? supplierRelations.map((name) => `public.${name}`) : []),
+    ...(hasProcurement ? procurementRelations.map((name) => `public.${name}`) : []),
   ].sort());
   assert.ok(relations.rows.every((row) => row.owner === targets[target].migrator));
   if (fresh) return; // No relation means no foundation table or migration history.
@@ -234,7 +242,9 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
         AND NOT (n.nspname = 'public' AND (left(p.proname, 4) = 'f03_'
           OR ($1::boolean AND left(p.proname, 4) = 'f04_') OR p.proname = ANY($2::text[])))`,
     [hasEmployees, [...(hasCatalog ? catalogMasterRoutines : []), ...(hasProducts ? productRoutines : []),
-      ...(hasWarehouses ? warehouseEntrypoints : []), ...(hasInventory ? inventoryEntrypoints : [])]]);
+      ...(hasWarehouses ? warehouseEntrypoints : []), ...(hasInventory ? inventoryEntrypoints : []),
+      ...(hasSuppliers ? [...supplierEntrypoints, ...supplierTriggerRoutines] : []),
+      ...(hasProcurement ? [...procurementEntrypoints, ...procurementTriggerRoutines] : [])]]);
     assert.deepEqual(unexpectedDefiners.rows, [], "Unexpected security-definer routine");
     const privileges = await client.query(`SELECT
       has_schema_privilege($2, 'public', 'CREATE') AS helper_ddl,
@@ -262,11 +272,19 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   }
   if (hasWarehouses) {
     stage("warehouse constraints, indexes, grants, policies, triggers and routines");
-    await reviewWarehouses(client, target, hasInventory);
+    await reviewWarehouses(client, target, hasInventory, hasProcurement);
   }
   if (hasInventory) {
     stage("inventory constraints, indexes, grants, policies, triggers and routines");
-    await reviewInventory(client, target);
+    await reviewInventory(client, target, hasProcurement);
+  }
+  if (hasSuppliers) {
+    stage("supplier policies, grants and routines");
+    await reviewSuppliers(client, target);
+  }
+  if (hasProcurement) {
+    stage("procurement policies, grants and routines");
+    await reviewProcurement(client, target);
   }
 }
 
@@ -274,7 +292,7 @@ if (require.main === module) {
   let stage = "configuration, protected loader and connection identity";
   void (async () => {
     const [target, state, ...extra] = process.argv.slice(2);
-    if ((target !== "test" && target !== "development") || !["fresh", "foundation", "auth", "tenancy", "employees", "products", "warehouses", "migrated"].includes(state ?? "") || extra.length) {
+    if ((target !== "test" && target !== "development") || !["fresh", "foundation", "auth", "tenancy", "employees", "products", "warehouses", "inventory", "suppliers", "migrated"].includes(state ?? "") || extra.length) {
       throw new Error("Explicit target and expected state required");
     }
     await withLocalClient(target, process.env, async (client) => {
@@ -283,7 +301,7 @@ if (require.main === module) {
       try {
         assert.equal((await client.query("SELECT pg_try_advisory_xact_lock(71010808) AS locked")).rows[0]?.locked, true);
         await reviewState(client, target, state === "fresh", (name) => { stage = name; },
-          state === "migrated" ? "application" : state === "warehouses" || state === "products" ||
+          state === "migrated" ? "application" : state === "suppliers" || state === "inventory" || state === "warehouses" || state === "products" ||
             state === "employees" || state === "tenancy" || state === "auth" ? state : "foundation");
       } finally { await client.query("ROLLBACK"); }
     });

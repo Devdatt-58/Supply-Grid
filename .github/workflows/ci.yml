@@ -48,5 +48,11 @@ jobs:
           CI_BOOTSTRAP_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}-bootstrap
         run: bash scripts/ci/provision-postgres.sh
       - run: pnpm test:integration
-      - name: Verify account, workspace, employee, catalog, warehouse and inventory security with disposable PostgreSQL
+      - name: Verify account through procurement security with compiled API and disposable PostgreSQL
         run: bash scripts/ci/test-auth.sh
+      - name: Verify authenticated supplier and procurement workflows against production builds
+        run: |
+          npm install --prefix "$RUNNER_TEMP/supplygrid-browser" --no-package-lock --no-audit --no-fund playwright-core@1.61.1
+          export AUTH_TEST_PLAYWRIGHT_MODULE="$RUNNER_TEMP/supplygrid-browser/node_modules/playwright-core/index.mjs"
+          export AUTH_TEST_BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
+          node scripts/ci/test-procurement-browser.mjs

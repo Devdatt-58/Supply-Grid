@@ -29,7 +29,7 @@ export const inventoryRelations = [...Object.keys(grants),
 ];
 export const inventoryTestRelations = ["inventory_test_owners", "inventory_test_owners_pkey"];
 
-export async function inventoryDefinitionHashes(client: Client) {
+export async function inventoryDefinitionHashes(client: Client, hasProcurement = false) {
   const tables = Object.keys(grants);
   const constraints = await client.query(`SELECT t.relname,conname,convalidated,condeferrable,condeferred,
     replace(pg_get_constraintdef(c.oid),'public.','') AS definition FROM pg_constraint c
@@ -44,7 +44,8 @@ export async function inventoryDefinitionHashes(client: Client) {
   const triggers = await client.query(`SELECT c.relname,tgname,tgenabled,replace(pg_get_triggerdef(t.oid),'public.','') AS definition
     FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND NOT t.tgisinternal AND (c.relname=ANY($1::text[]) OR left(tgname,4)='f07_')
-    ORDER BY c.relname COLLATE "C",tgname COLLATE "C"`, [tables]);
+      AND (NOT $2::boolean OR left(tgname,4)<>'f09_')
+    ORDER BY c.relname COLLATE "C",tgname COLLATE "C"`, [tables,hasProcurement]);
   const routines = await client.query(`SELECT pg_get_functiondef(p.oid) AS definition
     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND left(proname,4)='f07_'
     ORDER BY proname COLLATE "C"`);
@@ -52,7 +53,7 @@ export async function inventoryDefinitionHashes(client: Client) {
     [kind,createHash("sha256").update(JSON.stringify(result.rows)).digest("hex")]));
 }
 
-export async function reviewInventory(client: Client, target: Target) {
+export async function reviewInventory(client: Client, target: Target, hasProcurement = false) {
   const { runtime, helper, migrator } = targets[target];
   const tables = [...Object.keys(grants), ...(target === "test" ? ["inventory_test_owners"] : [])].sort();
   const policies = await client.query(`SELECT c.relname AS name,c.relrowsecurity AND c.relforcerowsecurity AS forced,
@@ -101,7 +102,7 @@ export async function reviewInventory(client: Client, target: Target) {
     { relname:"stock_reservations", conname:"stock_reservations_fixture_fk", convalidated:true, condeferrable:false,
       definition:"FOREIGN KEY (organization_id, warehouse_id, variant_id, fixture_owner_id) REFERENCES inventory_test_owners(organization_id, warehouse_id, variant_id, id)" },
   ] : [{ relname:"stock_reservations", conname:"stock_reservations_inactive", convalidated:true, condeferrable:false, definition:"CHECK (false)" }]);
-  assert.deepEqual(await inventoryDefinitionHashes(client), inventoryHashes, "Inventory definition drift");
+  assert.deepEqual(await inventoryDefinitionHashes(client, hasProcurement), inventoryHashes, "Inventory definition drift");
 }
 
 const inventoryHashes = {

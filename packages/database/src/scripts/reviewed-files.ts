@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -59,13 +60,15 @@ const catalogMasters = {
 const products = { name: "0008_f05_products.sql", hash: "ecfd0ff3b5a9dcb598acd97769d15b9576291146e7d246f958dafda22f9ddc5b", timestamp: 1798385170464 };
 const warehouses = { name: "0009_f06_warehouses.sql", hash: "de73127711c15b702717624342108a5d8c3a18e6f57e556bc191c7776b4a2597", timestamp: 1798400204926 };
 const inventory = { name: "0010_f07_inventory.sql", hash: "e2d3a2ce67ca1c51270f4265f475544e413c908b89440207c542ef965983a295", timestamp: 1798422104308 };
+const suppliers = { name: "0011_f08_suppliers.sql", hash: "fbc151903a1cc8acae03e2f6017f880d6f8c717c27c71a448a24a97c3042c57c", timestamp: 1798449609183 };
+const procurement = { name: "0012_f09_procurement.sql", hash: "25cd4482c457f53945d5f20fdfc749c053e4aa7fd48821ef53c135ec14d9be5a", timestamp: 1798452082799 };
 
 export type MigrationPlan = "foundation" | "auth" | "tenancy-base" | "tenancy-audit" | "tenancy-session" | "tenancy" |
-  "employees" | "masters" | "products" | "warehouses" | "application" | "spike";
+  "employees" | "masters" | "products" | "warehouses" | "inventory" | "suppliers" | "application" | "spike";
 
 export function assertReviewedMigration(plan: MigrationPlan = "application") {
   const expected = plan === "spike" ? [foundation, authSpike] :
-    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products, warehouses, inventory];
+    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products, warehouses, inventory, suppliers, procurement];
   const folder = plan === "spike" ? spikeMigrationsFolder : migrationsFolder;
   assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith(".sql")).sort(), expected.map(({ name }) => name));
   assert.deepEqual(JSON.parse(readFileSync(resolve(folder, "meta/_journal.json"), "utf8")), {
@@ -75,8 +78,17 @@ export function assertReviewedMigration(plan: MigrationPlan = "application") {
   });
   assert.deepEqual(readMigrationFiles({ migrationsFolder: folder }).map(({ hash, folderMillis }) =>
     ({ hash, timestamp: folderMillis })), expected.map(({ hash, timestamp }) => ({ hash, timestamp })));
+  if (plan !== "spike") {
+    for (const [snapshot, hash] of [
+      ["0011_snapshot.json", "7fb3b5f31cd580b7f4dcfed31866252cdddfaf4096bc6155c3fd580cb2413968"],
+      ["0012_snapshot.json", "7bf6fe98c385eb718867362767da043252424261f2db7df7214814fd7cfb0e99"],
+    ] as const) {
+      const bytes = readFileSync(resolve(folder, "meta", snapshot));
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), hash, "Reviewed commercial snapshot drift");
+    }
+  }
   const applied = { foundation: 1, auth: 2, "tenancy-base": 3, "tenancy-audit": 4, "tenancy-session": 5, tenancy: 6,
-    employees: 7, masters: 8, products: 9, warehouses: 10, application: 11, spike: 2 }[plan];
+    employees: 7, masters: 8, products: 9, warehouses: 10, inventory: 11, suppliers: 12, application: 13, spike: 2 }[plan];
   const history = expected.slice(0, applied);
   return history.map(({ hash, timestamp }) => ({ hash, created_at: String(timestamp) }));
 }
