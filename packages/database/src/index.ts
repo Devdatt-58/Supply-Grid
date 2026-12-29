@@ -1,5 +1,5 @@
-export { loadDatabaseConfig, loadTestDatabaseConfig, type DatabaseConfig, type TestDatabaseConfig } from "./config.js";
-export { createDatabaseClient, createTestDatabaseClient, type Database, type DatabaseClient } from "./client.js";
+export { loadDatabaseConfig, loadTestDatabaseConfig, loadWorkerDatabaseConfig, type DatabaseConfig, type TestDatabaseConfig } from "./config.js";
+export { createDatabaseClient, createTestDatabaseClient, createWorkerDatabaseClient, type Database, type DatabaseClient } from "./client.js";
 export { claimVerificationEmail } from "./auth-cooldown.js";
 export * from "./tenant.js";
 export * from "./employees.js";
@@ -11,3 +11,8 @@ export * from "./commercial.js";
 export * from "./customers.js";
 export * from "./sales.js";
 export * from "./transfers.js";
+export * from "./jobs.js";
+export * from "./events.js";
+export * from "./maintenance.js";
+export * from "./files.js";
+export * from "./notifications.js";
