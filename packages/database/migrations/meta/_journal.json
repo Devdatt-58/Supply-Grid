@@ -127,6 +127,62 @@
       "when": 1798471657975,
       "tag": "0017_f11_stock_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798488492191,
+      "tag": "0018_f12_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798489002398,
+      "tag": "0019_f12_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798489364498,
+      "tag": "0020_f12_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798489587878,
+      "tag": "0021_f12_maintenance",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798489828923,
+      "tag": "0022_f12_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798490624904,
+      "tag": "0023_f12_actor_boundaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798527858749,
+      "tag": "0024_f13_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798528867130,
+      "tag": "0025_f13_queue_fairness",
+      "breakpoints": true
     }
   ]
 }

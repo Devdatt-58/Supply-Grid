@@ -48,6 +48,25 @@ jobs:
           CI_BOOTSTRAP_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}-bootstrap
         run: bash scripts/ci/provision-postgres.sh
       - run: pnpm test:integration
+      - name: Prepare isolated Redis and private S3 services
+        run: |
+          docker run -d --name supplygrid-ci-queue -p 127.0.0.1:6380:6379 redis:7.4-alpine redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy noeviction
+          docker run -d --name supplygrid-ci-cache -p 127.0.0.1:6381:6379 redis:7.4-alpine redis-server --maxmemory 32mb --maxmemory-policy allkeys-lru
+          docker run -d --name supplygrid-ci-s3 -p 127.0.0.1:4566:4566 -e SERVICES=s3 -e PERSISTENCE=0 localstack/localstack:4.6.0
+          umask 077
+          fixture_file="$RUNNER_TEMP/supplygrid-ci-s3.json"
+          printf '%s\n' '{"accessKeyId":"supplygridcifixture","secretAccessKey":"supplygrid-ci-fixture-only"}' > "$fixture_file"
+          export NODE_ENV=test REDIS_QUEUE_URL=redis://127.0.0.1:6380 REDIS_CACHE_URL=redis://127.0.0.1:6381
+          export S3_ENDPOINT=http://127.0.0.1:4566 S3_REGION=us-east-1 S3_PRIVATE_BUCKET=supplygrid-ci-private S3_CREDENTIALS_FILE="$fixture_file"
+          for attempt in {1..30}; do
+            if node apps/api/test/provision-s3-fixture.mjs; then break; fi
+            test "$attempt" -lt 30
+            sleep 2
+          done
+          printf '%s\n' "REDIS_QUEUE_URL=$REDIS_QUEUE_URL" "REDIS_CACHE_URL=$REDIS_CACHE_URL" "S3_ENDPOINT=$S3_ENDPOINT" \
+            "S3_REGION=$S3_REGION" "S3_PRIVATE_BUCKET=$S3_PRIVATE_BUCKET" "S3_CREDENTIALS_FILE=$S3_CREDENTIALS_FILE" >> "$GITHUB_ENV"
+      - name: Verify BullMQ recovery and private files
+        run: NODE_ENV=test pnpm --filter @supplygrid/api test:jobs:integration
       - name: Verify account through transfer security with compiled API and disposable PostgreSQL
         run: bash scripts/ci/test-auth.sh
       - name: Verify authenticated commercial and transfer workflows against production builds

@@ -68,13 +68,21 @@ const fulfillment = { name: "0015_f10_sales_reservations.sql", hash: "c727ad64ea
 const returns = { name: "0016_f10_sales_returns.sql", hash: "5255e95054efcd2647656619fa6831046300d8d7eefeff87cafb993d6464c81c", timestamp: 1798469957633 };
 
 const transfers = { name: "0017_f11_stock_transfers.sql", hash: "18701aab538d730b5383162ec8f99aab5b39cdfd1ebfabecda27ddcb5860f0b4", timestamp: 1798471657975 };
+const jobs = { name: "0018_f12_jobs.sql", hash: "e905e1c4c18019713f9578c76477f092af468aab6fc455ec4ca756aa26f3eada", timestamp: 1798488492191 };
+const outbox = { name: "0019_f12_outbox.sql", hash: "00211c9cf50e5dc1611fce540c1f906934e4c80359dace00f95f6369d0feda49", timestamp: 1798489002398 };
+const events = { name: "0020_f12_events.sql", hash: "28d8b4800b7b714f3ad5aa82e8547e02c3cfdcdbab9f055170b8d95113064fae", timestamp: 1798489364498 };
+const maintenance = { name: "0021_f12_maintenance.sql", hash: "0ffb2296849ef3427d9dd1d6e60c0be1ea510494490de2939fcc197846a6d9c2", timestamp: 1798489587878 };
+const files = { name: "0022_f12_files.sql", hash: "b2e61085ba693e9308ed0e9523acdb4a2a3c70c36aced5e99d058e0dce1ecdd5", timestamp: 1798489828923 };
+const actorBoundaries = { name: "0023_f12_actor_boundaries.sql", hash: "74f793ce7572bd57985ee9ebba7bbf4235b3e66487b6c89bff7174049f10316c", timestamp: 1798490624904 };
+const notifications = { name: "0024_f13_notifications.sql", hash: "194c3508e763740267d8b7853958a79dfddabe0c120cfea2f085cfa418d37fc3", timestamp: 1798527858749 };
+const queueFairness = { name: "0025_f13_queue_fairness.sql", hash: "58b08febe5c27cc11ade6450e70588643e29bff358baf3fddc6b829283b5f58d", timestamp: 1798528867130 };
 
 export type MigrationPlan = "foundation" | "auth" | "tenancy-base" | "tenancy-audit" | "tenancy-session" | "tenancy" |
-  "employees" | "masters" | "products" | "warehouses" | "inventory" | "suppliers" | "procurement" | "customers" | "sales" | "fulfillment" | "returns" | "application" | "spike";
+  "employees" | "masters" | "products" | "warehouses" | "inventory" | "suppliers" | "procurement" | "customers" | "sales" | "fulfillment" | "returns" | "transfers" | "jobs" | "outbox" | "events" | "maintenance" | "files" | "async" | "notifications" | "application" | "spike";
 
 export function assertReviewedMigration(plan: MigrationPlan = "application") {
   const expected = plan === "spike" ? [foundation, authSpike] :
-    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products, warehouses, inventory, suppliers, procurement, customers, sales, fulfillment, returns, transfers];
+    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products, warehouses, inventory, suppliers, procurement, customers, sales, fulfillment, returns, transfers, jobs, outbox, events, maintenance, files, actorBoundaries, notifications, queueFairness];
   const folder = plan === "spike" ? spikeMigrationsFolder : migrationsFolder;
   assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith(".sql")).sort(), expected.map(({ name }) => name));
   assert.deepEqual(JSON.parse(readFileSync(resolve(folder, "meta/_journal.json"), "utf8")), {
@@ -93,6 +101,14 @@ export function assertReviewedMigration(plan: MigrationPlan = "application") {
       ["0015_snapshot.json", "c4e5483ef046fd17da3d8282d8f69f0728ab31a61c64e630f891810e554da4b4"],
       ["0016_snapshot.json", "d8a258543c35bf72dc48a483e54257cb99d3ba895c9ae931cd4b8b287fd4a943"],
       ["0017_snapshot.json", "4cbe272cb8a21a1cb1e6430968daf5f94262fa17f92984e3a6fa5ae27ac55793"],
+      ["0018_snapshot.json", "7575a7cbb9783fd2c3e840b8354897b37a04b04d2a5251eaf482279900d05861"],
+      ["0019_snapshot.json", "636c86e062248cc321861270dd34d53ca40d67d42f39166f7e9ab0bb8e4ea42c"],
+      ["0020_snapshot.json", "6c2fabff035957780d8e8dbc28314921afcf55169f5c7a6d94a6587acd004d1b"],
+      ["0021_snapshot.json", "00dbcbd663e113eed11b9e8c7f53a5d84e07f2425b88053326b87a9c2a25c91c"],
+      ["0022_snapshot.json", "d7549db92a5bbfb935b180df63f6b8ee7b295cd5237e97e72cd5c58b6cd579bb"],
+      ["0023_snapshot.json", "18fa4d0b456b2a2cc51a44a6e90ce3c218645726143f2d3c3580c7af81ff43b7"],
+      ["0024_snapshot.json", "ad6513ed66f05ff18056611aa635ee3bdf87546649b1795e1f7c691e7d3a8261"],
+      ["0025_snapshot.json", "c7dfe08c5f57857ad4c99e6e7cf5fc30793decc76297e141a57cb66cf025b91b"],
     ] as const) {
       const bytes = readFileSync(resolve(folder, "meta", snapshot));
       assert.equal(createHash("sha256").update(bytes).digest("hex"), hash, "Reviewed commercial snapshot drift");
@@ -100,7 +116,8 @@ export function assertReviewedMigration(plan: MigrationPlan = "application") {
   }
   const applied = { foundation: 1, auth: 2, "tenancy-base": 3, "tenancy-audit": 4, "tenancy-session": 5, tenancy: 6,
     employees: 7, masters: 8, products: 9, warehouses: 10, inventory: 11, suppliers: 12, procurement: 13, customers: 14,
-    sales: 15, fulfillment: 16, returns: 17, application: 18, spike: 2 }[plan];
+    sales: 15, fulfillment: 16, returns: 17, transfers: 18, jobs: 19, outbox: 20, events: 21, maintenance: 22, files: 23,
+    async: 24, notifications: 25, application: 26, spike: 2 }[plan];
   const history = expected.slice(0, applied);
   return history.map(({ hash, timestamp }) => ({ hash, created_at: String(timestamp) }));
 }

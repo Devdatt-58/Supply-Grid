@@ -11,7 +11,12 @@ fi
 umask 077
 scratch="$(mktemp -d "${RUNNER_TEMP:-/tmp}/supplygrid-f02.XXXXXXXX")"
 pid=
+worker_pid=
 cleanup() {
+  if [[ -n "$worker_pid" ]]; then
+    kill -TERM "$worker_pid" 2>/dev/null || true
+    wait "$worker_pid" 2>/dev/null || true
+  fi
   if [[ -n "$pid" ]]; then
     kill -TERM "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
@@ -30,6 +35,12 @@ cd apps/api
   exec node dist/main.js
 ) >"$scratch/api.log" 2>&1 &
 pid=$!
+
+if [[ -n "${REDIS_QUEUE_URL:-}" && -n "${S3_PRIVATE_BUCKET:-}" ]]; then
+  export NOTIFICATION_MAIL_OUTBOX="$scratch/f13-mail"
+  NODE_ENV=test node dist/worker.js >"$scratch/worker.log" 2>&1 &
+  worker_pid=$!
+fi
 
 ready=no
 for attempt in {1..25}; do
@@ -56,3 +67,7 @@ pnpm test:inventory:integration
 pnpm test:procurement:integration
 pnpm test:sales:integration
 pnpm test:transfers:integration
+if [[ -n "$worker_pid" ]]; then
+  pnpm test:files:integration
+  pnpm test:notifications:integration
+fi

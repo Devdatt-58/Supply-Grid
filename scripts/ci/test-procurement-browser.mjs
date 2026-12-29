@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer, request } from "node:http";
-import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -66,7 +66,7 @@ function launch(args, cwd, env, stdio = "inherit") {
 }
 
 async function waitFor(url, service) {
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     try {
       if ((await fetch(url, { signal: AbortSignal.timeout(800) })).ok) return;
     } catch {
@@ -86,12 +86,15 @@ try {
   });
   const publicOrigin = origin(proxy.address().port);
   const testEnv = { ...process.env, NODE_ENV: "test", AUTH_TEST_API_ORIGIN: origin(apiPort), AUTH_TEST_PUBLIC_ORIGIN: publicOrigin,
-    AUTH_TEST_OUTBOX: outbox, AUTH_TEST_LOG_FILE: logPath };
+    AUTH_TEST_OUTBOX: outbox, AUTH_TEST_LOG_FILE: logPath, NOTIFICATION_MAIL_OUTBOX:join(scratch,"f13-mail") };
   const apiEnv = Object.fromEntries(Object.entries(testEnv).filter(([name]) => !name.startsWith("TEST_MIGRATION_DB_")));
   const api = launch([join(root, "apps", "api", "dist", "main.js")], scratch, {
     ...apiEnv, SUPPLYGRID_F02_TEST_DATABASE: "yes", APP_PORT: String(apiPort), AUTH_ORIGIN: publicOrigin, AUTH_SECRET_FILE: secret, AUTH_MAIL_OUTBOX: outbox,
   }, ["ignore", logfile.fd, logfile.fd]);
   children.push(api);
+  if (process.env.REDIS_QUEUE_URL && process.env.S3_PRIVATE_BUCKET) {
+    children.push(launch([join(root,"apps","api","dist","worker.js")],scratch,apiEnv,["ignore",logfile.fd,logfile.fd]));
+  }
   children.push(launch(["node_modules/next/dist/bin/next", "start", "--hostname", local, "--port", String(webPort)],
     join(root, "apps", "web"), { ...process.env, NODE_ENV: "production", API_INTERNAL_ORIGIN: origin(apiPort) }));
   await Promise.all([waitFor(origin(apiPort) + "/api/v1/health/ready", "API"), waitFor(publicOrigin + "/login", "web")]);
@@ -100,6 +103,7 @@ try {
     "apps/web/test/f08-suppliers-browser.mjs", "apps/web/test/f09-procurement-browser.mjs",
     "apps/web/test/f10-sales-browser.mjs",
     "apps/web/test/f11-transfers-browser.mjs",
+    ...(process.env.S3_PRIVATE_BUCKET ? ["apps/web/test/f12-jobs-browser.mjs","apps/web/test/f13-notifications-browser.mjs"] : []),
   ];
   let failed = false;
   for (const [index, file] of tests.entries()) {
@@ -110,6 +114,10 @@ try {
     failed = (await test.done) !== 0 || failed;
   }
   process.exitCode = failed ? 1 : 0;
+  if(failed) {
+    const logs=(await readFile(logPath,"utf8")).trim().split(/\r?\n/);
+    for (const line of logs.slice(-32)) { try { const {event,status,errorCode,type,code}=JSON.parse(line); console.log({event,status,errorCode,type,code}); } catch { /* local diagnostics are restricted to structured fields */ } }
+  }
 } finally {
   for (const child of children) if (child.process.exitCode === null) child.process.kill();
   await Promise.all(children.map(({ done }) => done));
