@@ -13,6 +13,9 @@ export * from './procurement.js';
 export * from './customers.js';
 export * from './sales.js';
 export * from './transfers.js';
+export * from './jobs.js';
+export * from './files.js';
+export * from './notifications.js';
 
 export const requestIdHeader = 'x-request-id';
 export const requestIdSchema = z.string().max(64).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
