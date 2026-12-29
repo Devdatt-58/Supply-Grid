@@ -12,13 +12,13 @@ import { ApiClientError } from "@/lib/api-client";
 import { confirmHistorical } from "@/features/intelligence/intelligence-api";
 import { confirmImport,getFileLink,jobsKey,listJobs,readJob,retryJob } from "./jobs-api";
 
-const labels: Record<JobStatus["type"],string>={"catalog.preview":"Import validation","catalog.import":"Catalog import","catalog.export":"Catalog export","demand.preview":"Demand history validation","demand.import":"Demand history import","forecast.run":"Forecast run"};
+const labels: Record<JobStatus["type"],string>={"catalog.preview":"Import validation","catalog.import":"Catalog import","catalog.export":"Catalog export","demand.preview":"Demand history validation","demand.import":"Demand history import","forecast.run":"Forecast run","recommendation.run":"Recommendation run"};
 const states: Record<JobStatus["state"],string>={pending:"Queued",running:"Processing",succeeded:"Complete",failed:"Failed"};
 const active=(job:JobStatus)=>job.state==="pending"||job.state==="running";
 const describe=(error:unknown)=>error instanceof ApiClientError ? error.publicMessage??"The service could not be reached." : "This action could not be completed.";
 
 export function JobsView({workspace,viewer,id}:{workspace:OrganizationProfile;viewer:string;id?:string}) {
-  if (!workspace.permissions.some((permission)=>permission==="product:import"||permission==="product:export"||permission==="forecast:read")) {
+  if (!workspace.permissions.some((permission)=>permission==="product:import"||permission==="product:export"||permission==="forecast:read"||permission==="recommendation:read")) {
     return <ErrorState title="Jobs unavailable" description="You do not have file processing access in this workspace." />;
   }
   const key=jobsKey(viewer,workspace.id);
