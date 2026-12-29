@@ -88,3 +88,4 @@ export type Pagination = z.infer<typeof paginationSchema>;
 export type ApiSuccessEnvelope<T> = z.infer<ReturnType<typeof apiSuccessSchema<z.ZodType<T>>>>;
 export type Liveness = z.infer<typeof liveSchema>;
 export type Unavailable = z.infer<typeof unavailableSchema>;
+export * from "./intelligence.js";
