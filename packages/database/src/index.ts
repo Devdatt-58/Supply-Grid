@@ -12,6 +12,7 @@ export * from "./customers.js";
 export * from "./sales.js";
 export * from "./transfers.js";
 export * from "./jobs.js";
+export * from "./intelligence.js";
 export * from "./events.js";
 export * from "./maintenance.js";
 export * from "./files.js";
