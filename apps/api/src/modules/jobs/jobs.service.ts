@@ -1,7 +1,7 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload, forecastViewSchema } from '@supplygrid/contracts';
-import { accessFile, createUpload, readJobs, replayJob, submitJob, submitIntelligence, readForecast, type TenantTransaction } from '@supplygrid/database';
+import { fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload, forecastViewSchema, decisionViewSchema, type decisionPolicySchema } from '@supplygrid/contracts';
+import { accessFile, createUpload, readJobs, replayJob, submitJob, submitIntelligence, readForecast, readDecisions, saveDecisionPolicy, type TenantTransaction } from '@supplygrid/database';
 import type { ApiEnvironment } from '../../config/env.schema';
 import { PublicApiException } from '../../http/boundary';
 import { InvalidStoredCsv, PrivateStorage } from '../../infrastructure/storage/private-storage';
@@ -89,6 +89,14 @@ export class JobsService implements OnApplicationShutdown {
 
   async forecast(session: Session, org: string, warehouse: string, variant: string, horizon: number, runId: string | null) {
     return forecastViewSchema.parse(await this.run(session, org, 'read', scope => readForecast(scope, warehouse, variant, horizon, runId)));
+  }
+
+  async decisions(session: Session, org: string, warehouse: string, variant: string | null, id: string | null, history: boolean) {
+    return decisionViewSchema.parse(await this.run(session, org, 'read', scope => readDecisions(scope, warehouse, variant, id, history)));
+  }
+
+  async policy(session: Session, org: string, input: ReturnType<typeof decisionPolicySchema.parse>) {
+    return this.run(session, org, 'write', scope => saveDecisionPolicy(scope, input.warehouseId, input.variantId, input));
   }
 
   async status(session: Session,org: string,id: string) {

@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Put, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { confirmImportJobSchema, createUploadSchema, exportJobSchema, fileLimits, importPreviewJobSchema,
   forecastQuerySchema, forecastRequestSchema, historicalPreviewSchema,
+  decisionDetailQuerySchema, decisionPolicySchema, decisionQuerySchema, intelligenceScopeSchema,
   jobKeySchema,jobListQuerySchema,jobReplaySchema,organizationIdSchema, requestIdSchema,
   type ConfirmImportJob,type CreateUpload,type ExportJob,type ImportPreviewJob } from '@supplygrid/contracts';
 import { ZodValidationPipe } from '../../http/boundary';
@@ -80,6 +81,34 @@ export class JobsController {
   forecast(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
     @Query(new ZodValidationPipe(forecastQuerySchema)) input: ReturnType<typeof forecastQuerySchema.parse>) {
     return this.jobs.forecast(req.accountSession, org, input.warehouseId, input.variantId, input.horizon ?? 30, input.runId ?? null);
+  }
+
+  @Post('recommendation-runs')
+  @HttpCode(202)
+  runRecommendations(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Headers('idempotency-key') raw: string | undefined,
+    @Body(new ZodValidationPipe(intelligenceScopeSchema)) input: ReturnType<typeof intelligenceScopeSchema.parse>) {
+    return this.jobs.intelligence(req.accountSession, org, 'recommendation.run', keyPipe.transform(raw), requestId(req), input);
+  }
+
+  @Get(['recommendations', 'recommendations/summary'])
+  @Header('Cache-Control','no-store')
+  decisions(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Query(new ZodValidationPipe(decisionQuerySchema)) input: ReturnType<typeof decisionQuerySchema.parse>) {
+    return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId, null, input.history === 'true');
+  }
+
+  @Get('recommendations/:id')
+  @Header('Cache-Control','no-store')
+  decision(@Req() req: AccountRequest, @Param('orgId',uuid) org: string, @Param('id',uuid) id: string,
+    @Query(new ZodValidationPipe(decisionDetailQuerySchema)) input: ReturnType<typeof decisionDetailQuerySchema.parse>) {
+    return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId ?? null, id, true);
+  }
+
+  @Put('recommendation-policies')
+  policy(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Body(new ZodValidationPipe(decisionPolicySchema)) input: ReturnType<typeof decisionPolicySchema.parse>) {
+    return this.jobs.policy(req.accountSession, org, input);
   }
 
   @Post('exports/jobs')
