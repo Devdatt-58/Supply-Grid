@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { catalogRecordSchema, type CatalogCreate, type CatalogEdit, type CatalogKind, type CatalogListQuery } from '@supplygrid/contracts';
-import { listCatalogMasters, writeCatalogMaster } from '@supplygrid/database';
+import type { CatalogCreate, CatalogEdit, CatalogKind, CatalogListQuery } from '@supplygrid/contracts';
+import { listCatalogMasters, readPermissionGrants, writeCatalogMaster } from '@supplygrid/database';
+import { CatalogCache } from '../../infrastructure/redis/catalog-cache';
 import { PublicApiException } from '../../http/boundary';
 import type { AccountRequest } from '../auth/account-session.guard';
 import { TenantGuard } from '../organizations/tenant.guard';
@@ -23,13 +24,21 @@ function catalogError(error: unknown): never {
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly tenant: TenantGuard) {}
+  constructor(private readonly tenant: TenantGuard, private readonly cache: CatalogCache) {}
 
   async list(session: AccountRequest['accountSession'], org: string, kind: CatalogKind, query: CatalogListQuery) {
     if (!session) throw new PublicApiException('UNAUTHENTICATED', 'Sign in to continue.');
     try {
-      const rows = await this.tenant.run(org, session.current.session.id, 'read', (scope) => listCatalogMasters(scope, kind, query));
-      const items = catalogRecordSchema.array().parse(rows.slice(0, 50));
+      const rows = await this.tenant.run(org, session.current.session.id, 'read', async (scope) => {
+        const grants = await readPermissionGrants(scope);
+        if (!grants.some((grant) => grant.permission_key === 'product:read')) {
+          throw new PublicApiException('FORBIDDEN', 'Catalog access is unavailable.');
+        }
+        const canWrite = grants.some((grant) => grant.permission_key === 'product:write');
+        return this.cache.read({ organizationId: org, membershipId: scope.context.membershipId, canWrite },
+          kind, query, () => listCatalogMasters(scope, kind, query));
+      });
+      const items = rows.slice(0, 50);
       return { items, nextCursor: rows.length > items.length ? items.at(-1)?.id ?? null : null };
     } catch (error) {
       return catalogError(error);
@@ -41,8 +50,10 @@ export class CatalogService {
     if (!session) throw new PublicApiException('UNAUTHENTICATED', 'Sign in to continue.');
     const edit = id && 'version' in body ? { id, version: body.version } : undefined;
     try {
-      return await this.tenant.run(org, session.current.session.id, 'write', (scope) =>
+      const result = await this.tenant.run(org, session.current.session.id, 'write', (scope) =>
         writeCatalogMaster(scope, kind, body, requestId, edit));
+      await this.cache.invalidate(org, kind);
+      return result;
     } catch (error) {
       return catalogError(error);
     }

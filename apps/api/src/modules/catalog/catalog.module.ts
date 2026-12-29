@@ -8,10 +8,11 @@ import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
+import { CatalogCache } from '../../infrastructure/redis/catalog-cache';
 
 @Module({
   imports: [ConfigModule, AuthModule, AuthorizationModule, OrganizationsModule],
   controllers: [CatalogController, ProductsController],
-  providers: [CatalogService, ProductsService, PermissionGuard],
+  providers: [CatalogCache, CatalogService, ProductsService, PermissionGuard],
 })
 export class CatalogModule {}
