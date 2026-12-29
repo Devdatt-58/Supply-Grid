@@ -29,7 +29,8 @@ export default function config(phase: string): NextConfig {
     ...nextConfig,
     allowedDevOrigins: ["127.0.0.1", "[::1]"],
     async rewrites() {
-      return [{ source: "/api/v1/:path*", destination: `${origin.origin}/api/v1/:path*` }];
+      return [{ source: "/api/v1/:path*", destination: `${origin.origin}/api/v1/:path*` },
+        { source: "/api/realtime/:path*", destination: `${origin.origin}/api/realtime/:path*` }];
     },
   };
 }
