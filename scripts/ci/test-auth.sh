@@ -9,7 +9,7 @@ if [[ "${SUPPLYGRID_TEST_LIFECYCLE_APPROVED:-}" != yes || "${TEST_DATABASE_NAME:
 fi
 
 umask 077
-scratch="$(mktemp -d "${RUNNER_TEMP:-/tmp}/supplygrid-f02.XXXXXXXX")"
+scratch="$(node -e 'const { mkdtempSync } = require("node:fs"); const { tmpdir } = require("node:os"); const { resolve } = require("node:path"); process.stdout.write(mkdtempSync(resolve(tmpdir(), "supplygrid-f02-")));')"
 pid=
 worker_pid=
 cleanup() {
