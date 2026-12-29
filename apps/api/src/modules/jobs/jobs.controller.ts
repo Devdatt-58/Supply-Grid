@@ -1,0 +1,85 @@
+import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { confirmImportJobSchema, createUploadSchema, exportJobSchema, fileLimits, importPreviewJobSchema,
+  jobKeySchema,jobListQuerySchema,jobReplaySchema,organizationIdSchema, requestIdSchema,
+  type ConfirmImportJob,type CreateUpload,type ExportJob,type ImportPreviewJob } from '@supplygrid/contracts';
+import { ZodValidationPipe } from '../../http/boundary';
+import { AccountSessionGuard, type AccountRequest } from '../auth/account-session.guard';
+import { JobsService } from './jobs.service';
+
+const uuid=new ZodValidationPipe(organizationIdSchema);
+const requestId=(request: AccountRequest)=>requestIdSchema.parse(request.res?.locals.requestId);
+const keyPipe=new ZodValidationPipe(jobKeySchema);
+const listQuery=new ZodValidationPipe(jobListQuerySchema);
+
+@Controller('organizations/:orgId')
+@UseGuards(AccountSessionGuard)
+export class JobsController {
+  constructor(private readonly jobs: JobsService) {}
+
+  @Post('files/uploads')
+  create(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,
+    @Body(new ZodValidationPipe(createUploadSchema)) input: CreateUpload) {
+    return this.jobs.createFile(req.accountSession,org,input);
+  }
+
+  @Post('files/:id/complete')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file',{limits:{files:1,fileSize:fileLimits.importBytes,fields:0,parts:1}}))
+  upload(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Param('id',uuid) id: string,
+    @UploadedFile() file: {buffer:Buffer}|undefined) {
+    return this.jobs.upload(req.accountSession,org,id,file?.buffer);
+  }
+
+  @Get('files/:id/download')
+  @Header('Cache-Control','no-store')
+  download(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Param('id',uuid) id: string) {
+    return this.jobs.download(req.accountSession,org,id);
+  }
+
+  @Post('imports/preview-jobs')
+  @HttpCode(202)
+  preview(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Headers('idempotency-key') raw: string|undefined,
+    @Body(new ZodValidationPipe(importPreviewJobSchema)) input: ImportPreviewJob) {
+    return this.jobs.enqueue(req.accountSession,org,'catalog.preview',keyPipe.transform(raw),requestId(req),input,input.fileId);
+  }
+
+  @Post('imports/confirmation-jobs')
+  @HttpCode(202)
+  confirm(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,
+    @Body(new ZodValidationPipe(confirmImportJobSchema)) input: ConfirmImportJob) {
+    return this.jobs.enqueue(req.accountSession,org,'catalog.import',input.previewJobId,requestId(req),input);
+  }
+
+  @Post('exports/jobs')
+  @HttpCode(202)
+  export(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Headers('idempotency-key') raw: string|undefined,
+    @Body(new ZodValidationPipe(exportJobSchema)) input: ExportJob) {
+    return this.jobs.enqueue(req.accountSession,org,'catalog.export',keyPipe.transform(raw),requestId(req),input);
+  }
+
+  @Get('exports')
+  @Header('Cache-Control','no-store')
+  exports(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Query(listQuery) query: { after?: string }) {
+    return this.jobs.list(req.accountSession,org,query.after,'catalog.export');
+  }
+
+  @Get('jobs')
+  @Header('Cache-Control','no-store')
+  list(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Query(listQuery) query: { after?: string }) {
+    return this.jobs.list(req.accountSession,org,query.after);
+  }
+
+  @Get('jobs/:id')
+  @Header('Cache-Control','no-store')
+  status(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Param('id',uuid) id: string) {
+    return this.jobs.status(req.accountSession,org,id);
+  }
+
+  @Post('jobs/:id/replay')
+  @HttpCode(202)
+  replay(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Param('id',uuid) id: string,
+    @Body(new ZodValidationPipe(jobReplaySchema)) input: { generation:number }) {
+    return this.jobs.replay(req.accountSession,org,id,input.generation,requestId(req));
+  }
+}

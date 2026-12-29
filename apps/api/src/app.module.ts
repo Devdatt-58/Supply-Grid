@@ -10,6 +10,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { CommercialModule } from './modules/commercial/commercial.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { CommercialModule } from './modules/commercial/commercial.module';
     WarehousesModule,
     InventoryModule,
     CommercialModule,
+    JobsModule,
   ],
   controllers: [HealthController],
 })
