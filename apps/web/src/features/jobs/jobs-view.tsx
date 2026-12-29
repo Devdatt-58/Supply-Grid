@@ -9,15 +9,16 @@ import { EmptyState,ErrorState,LoadingState } from "@/components/ui/status-state
 import { Table,TableCell,TableHead } from "@/components/ui/table";
 import { panelClass } from "@/features/organizations/workspace-fields";
 import { ApiClientError } from "@/lib/api-client";
+import { confirmHistorical } from "@/features/intelligence/intelligence-api";
 import { confirmImport,getFileLink,jobsKey,listJobs,readJob,retryJob } from "./jobs-api";
 
-const labels: Record<JobStatus["type"],string>={"catalog.preview":"Import validation","catalog.import":"Catalog import","catalog.export":"Catalog export"};
+const labels: Record<JobStatus["type"],string>={"catalog.preview":"Import validation","catalog.import":"Catalog import","catalog.export":"Catalog export","demand.preview":"Demand history validation","demand.import":"Demand history import","forecast.run":"Forecast run"};
 const states: Record<JobStatus["state"],string>={pending:"Queued",running:"Processing",succeeded:"Complete",failed:"Failed"};
 const active=(job:JobStatus)=>job.state==="pending"||job.state==="running";
 const describe=(error:unknown)=>error instanceof ApiClientError ? error.publicMessage??"The service could not be reached." : "This action could not be completed.";
 
 export function JobsView({workspace,viewer,id}:{workspace:OrganizationProfile;viewer:string;id?:string}) {
-  if (!workspace.permissions.some((permission)=>permission==="product:import"||permission==="product:export")) {
+  if (!workspace.permissions.some((permission)=>permission==="product:import"||permission==="product:export"||permission==="forecast:read")) {
     return <ErrorState title="Jobs unavailable" description="You do not have file processing access in this workspace." />;
   }
   const key=jobsKey(viewer,workspace.id);
@@ -55,7 +56,7 @@ function JobDetail({workspace,queryKey,id}:{workspace:OrganizationProfile;queryK
   const [next,setNext]=useState<string|null>(null);
   const query=useQuery({queryKey:[...queryKey,id],queryFn:({signal})=>readJob(workspace.id,id,signal),
     refetchInterval:(query)=>query.state.data&&active(query.state.data)?2_000:false,retry:false,refetchOnMount:"always"});
-  const confirm=useMutation({mutationFn:()=>confirmImport(workspace.id,id),onSuccess:(job)=>{
+  const confirm=useMutation({mutationFn:()=>query.data?.type==="demand.preview" ? confirmHistorical(workspace.id,id) : confirmImport(workspace.id,id),onSuccess:(job)=>{
     setNext(job.id); void client.invalidateQueries({queryKey});
   }});
   const retry=useMutation({mutationFn:(generation:number)=>retryJob(workspace.id,id,generation),
@@ -70,6 +71,10 @@ function JobDetail({workspace,queryKey,id}:{workspace:OrganizationProfile;queryK
   const issues=csvIssueSchema.array().safeParse(result?.errors);
   const sample=Array.isArray(result?.sample) ? result.sample.filter((row):row is {record:number;name:string;sku:string}=>Boolean(row &&
     typeof row.record==="number"&&typeof row.name==="string"&&typeof row.sku==="string")) : [];
+  const demandSample = Array.isArray(result?.demandSample) ? result.demandSample.filter(
+    (row): row is { row: number; sku: string; day: string; quantity: string } =>
+      typeof row?.row === "number" && typeof row?.sku === "string" && typeof row?.day === "string" && typeof row?.quantity === "string",
+  ) : [];
   return <section className={`${panelClass} space-y-4`}>
     <h2 className="text-lg font-semibold">{labels[job.type]}</h2>
     <p role="status">{states[job.state]} · {job.progress}%</p>
@@ -79,17 +84,27 @@ function JobDetail({workspace,queryKey,id}:{workspace:OrganizationProfile;queryK
     {job.state==="failed"&&job.error!=="invalid_input"&&job.generation<10&&
       <Button disabled={retry.isPending} onClick={()=>retry.mutate(job.generation)}>Retry job</Button>}
     {typeof result?.records==="number" && <p>{result.records} records processed{typeof result.errorCount==="number"?` · ${result.errorCount} issues`:""}</p>}
-    {typeof result?.imported==="number" && <p>{result.imported} {result.imported===1?"product":"products"} imported</p>}
+    {typeof result?.imported==="number" && <p>{result.imported} {job.type === "demand.import" ? "demand rows" : result.imported===1?"product":"products"} imported</p>}
+    {Array.isArray(result?.issues) && <ul className="list-disc space-y-1 ps-5 text-sm">{result.issues.map((issue, index) => {
+      const row = issue as { row?: number; message?: string };
+      return <li key={index}>Row {row.row ?? "—"} · {row.message ?? "Check the input."}</li>;
+    })}</ul>}
+    {typeof result?.duplicates === "number" && <p>{result.duplicates} duplicate rows skipped</p>}
     {issues.success && <Table label="Validation issues"><thead><tr><TableHead>Record</TableHead><TableHead>Field</TableHead>
       <TableHead>Issue</TableHead></tr></thead><tbody>{issues.data.map((issue,index)=><tr key={index} className="border-t">
         <TableCell>{issue.record}</TableCell><TableCell>{issue.field}</TableCell><TableCell>{issue.issue}</TableCell>
       </tr>)}</tbody></Table>}
+    {demandSample.length > 0 && <Table label="Validated demand sample"><thead><tr><TableHead>Row</TableHead>
+      <TableHead>SKU</TableHead><TableHead>Business date</TableHead><TableHead>Base units</TableHead></tr></thead>
+      <tbody>{demandSample.map(row => <tr key={row.row} className="border-t"><TableCell>{row.row}</TableCell>
+        <TableCell>{row.sku}</TableCell><TableCell>{row.day}</TableCell><TableCell>{row.quantity}</TableCell></tr>)}</tbody>
+    </Table>}
     {sample.length>0&&<Table label="Validated product sample"><thead><tr><TableHead>Record</TableHead><TableHead>Product</TableHead>
       <TableHead>SKU</TableHead></tr></thead><tbody>{sample.map(row=><tr key={row.record} className="border-t">
         <TableCell>{row.record}</TableCell><TableCell>{row.name}</TableCell><TableCell>{row.sku}</TableCell>
       </tr>)}</tbody></Table>}
     {next ? <Button asChild><Link href={`${base}/jobs/${next}`} prefetch={false}>View import progress</Link></Button> :
-      job.type==="catalog.preview"&&result?.ready===true&&<Button disabled={confirm.isPending} onClick={()=>confirm.mutate()}>Confirm validated import</Button>}
+      (job.type==="catalog.preview"||job.type==="demand.preview")&&result?.ready===true&&<Button disabled={confirm.isPending} onClick={()=>confirm.mutate()}>Confirm validated import</Button>}
     {typeof result?.fileId==="string"&&<Button variant="outline" disabled={download.isPending} onClick={()=>download.mutate(result.fileId as string)}>
       Request download link</Button>}
     {download.data && <div className="space-y-2"><a className="font-medium underline" href={download.data.url} rel="noreferrer">Download private CSV</a>

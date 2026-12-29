@@ -14,10 +14,13 @@ export class JobError extends Error {
   }
 }
 
-const queueNames = ['imports', 'exports', 'domain-events', 'maintenance', 'notifications', 'email'] as const;
+const queueNames = ['imports', 'exports', 'domain-events', 'maintenance', 'notifications', 'email', 'forecasts'] as const;
 type QueueName = typeof queueNames[number];
 const queuesByType: Record<JobType, QueueName> = {
   'catalog.preview': 'imports',
+  'demand.preview': 'imports',
+  'demand.import': 'imports',
+  'forecast.run': 'forecasts',
   'catalog.import': 'imports',
   'catalog.export': 'exports',
   'event.dispatch': 'domain-events',

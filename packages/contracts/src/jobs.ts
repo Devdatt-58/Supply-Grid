@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const publicJobTypeSchema = z.enum(['catalog.preview', 'catalog.import', 'catalog.export']);
+export const publicJobTypeSchema = z.enum(['catalog.preview', 'catalog.import', 'catalog.export', 'demand.preview', 'demand.import', 'forecast.run']);
 export const jobTypeSchema = z.enum([...publicJobTypeSchema.options, 'event.dispatch', 'event.audit', 'maintenance.run', 'event.notice', 'notification.email']);
 export type JobType = z.infer<typeof jobTypeSchema>;
 export const jobStateSchema = z.enum(['pending', 'running', 'succeeded', 'failed']);
