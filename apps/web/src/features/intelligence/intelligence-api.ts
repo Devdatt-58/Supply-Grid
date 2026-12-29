@@ -1,5 +1,5 @@
 
-import { apiSuccessSchema, forecastViewSchema, jobStatusSchema, type forecastRequestSchema, type historicalPreviewSchema } from "@supplygrid/contracts";
+import { apiSuccessSchema, decisionViewSchema, forecastViewSchema, jobStatusSchema, type forecastRequestSchema, type historicalPreviewSchema } from "@supplygrid/contracts";
 import { requestApi } from "@/lib/api-client";
 
 const root = (org: string) => `/api/v1/organizations/${org}` as const;
@@ -26,4 +26,19 @@ export function previewHistorical(org: string, input: ReturnType<typeof historic
 
 export function confirmHistorical(org: string, previewJobId: string) {
   return submit(org, "imports/demand-confirmation-jobs", { previewJobId });
+}
+
+export async function viewDecisions(org: string, input: { warehouseId: string; variantId: string }, history: boolean, signal: AbortSignal) {
+  const query = new URLSearchParams({ ...input, history: String(history) });
+  return (await requestApi(`${root(org)}/recommendations?${query}`, apiSuccessSchema(decisionViewSchema), { signal })).data;
+}
+
+export function runDecisions(org: string, input: { warehouseId: string; variantId: string }, key: string) {
+  return submit(org, "recommendation-runs", input, key);
+}
+
+export async function readDecision(org: string, evidence: { id: string; warehouseId: string }, signal: AbortSignal) {
+  const query = new URLSearchParams({ warehouseId: evidence.warehouseId });
+  return (await requestApi(`${root(org)}/recommendations/${evidence.id}?${query}`,
+    apiSuccessSchema(decisionViewSchema), { signal })).data;
 }

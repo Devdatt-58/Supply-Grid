@@ -64,6 +64,8 @@ export function ForecastView({ workspace, viewer, route }: { workspace: Organiza
       <Button variant={route === "accuracy" ? "default" : "outline"} asChild><Link href={`${base}/forecasting/accuracy`}>Forecast accuracy</Link></Button>
       {workspace.permissions.includes("product:import") && <Button variant={importing ? "default" : "outline"} asChild>
         <Link href={`${base}/forecasting/import`}>Import demand history</Link></Button>}
+      {workspace.permissions.includes("recommendation:read") && <Button variant="outline" asChild>
+        <Link href={`${base}/forecasting/replenishment`}>Replenishment planning</Link></Button>}
     </nav>
     <section aria-label="Forecast filters" className={`${panelClass} grid gap-3 md:grid-cols-3`}>
       <div className="grid gap-2 text-sm font-medium">

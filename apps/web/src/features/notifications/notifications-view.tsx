@@ -42,7 +42,7 @@ function resourcePath(slug:string,notice:Notification) {
     case "purchase":return `${root}/purchases/${notice.resourceId}`;
     case "sales":return `${root}/sales/${notice.resourceId}`;
     case "transfer":return `${root}/transfers/${notice.resourceId}`;
-    case "recommendation":return null;
+    case "recommendation":return `${root}/forecasting/recommendations/${notice.resourceId}?warehouseId=${notice.warehouseId}`;
   }
 }
 
