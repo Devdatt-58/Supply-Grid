@@ -67,9 +67,9 @@ jobs:
             "S3_REGION=$S3_REGION" "S3_PRIVATE_BUCKET=$S3_PRIVATE_BUCKET" "S3_CREDENTIALS_FILE=$S3_CREDENTIALS_FILE" >> "$GITHUB_ENV"
       - name: Verify BullMQ recovery and private files
         run: NODE_ENV=test pnpm --filter @supplygrid/api test:jobs:integration
-      - name: Verify account through transfer security with compiled API and disposable PostgreSQL
+      - name: Verify account through intelligence security with compiled API and disposable PostgreSQL
         run: bash scripts/ci/test-auth.sh
-      - name: Verify authenticated commercial and transfer workflows against production builds
+      - name: Verify authenticated operations and intelligence workflows against production builds
         run: |
           npm install --prefix "$RUNNER_TEMP/supplygrid-browser" --no-package-lock --no-audit --no-fund playwright-core@1.61.1
           export AUTH_TEST_PLAYWRIGHT_MODULE="$RUNNER_TEMP/supplygrid-browser/node_modules/playwright-core/index.mjs"

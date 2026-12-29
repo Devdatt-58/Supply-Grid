@@ -71,4 +71,5 @@ if [[ -n "$worker_pid" ]]; then
   pnpm test:files:integration
   pnpm test:notifications:integration
   node --test test/f14-forecast.integration.mjs
+  node --test test/f15-decision.integration.mjs
 fi
