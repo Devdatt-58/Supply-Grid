@@ -1,11 +1,15 @@
 import { loadDatabaseConfig, loadTestDatabaseConfig, type DatabaseConfig, type TestDatabaseConfig } from '@supplygrid/database';
 import { loadAuthConfig, type AuthConfig } from '../modules/auth/auth-config';
+import { loadRedisConfiguration, type RedisConfiguration } from '../infrastructure/redis/redis-config';
+import { loadStorageConfiguration, type StorageConfiguration } from '../infrastructure/storage/storage-config';
 
 export interface ApiEnvironment {
   NODE_ENV: 'development' | 'test' | 'production';
   APP_PORT: number;
   DATABASE: DatabaseConfig | TestDatabaseConfig;
   AUTH?: AuthConfig;
+  REDIS?: RedisConfiguration;
+  STORAGE?: StorageConfiguration;
 }
 
 export function validateEnvironment(input: Record<string, unknown>): ApiEnvironment {
@@ -23,7 +27,10 @@ export function validateEnvironment(input: Record<string, unknown>): ApiEnvironm
   }
 
   const auth = loadAuthConfig(input, mode);
-  const authEnvironment = auth ? { AUTH: auth } : {};
+  const redis = loadRedisConfiguration(input, mode);
+  const storage = loadStorageConfiguration(input, mode);
+  const services = { ...(auth ? { AUTH: auth } : {}), ...(redis.cache || redis.queue ? { REDIS: redis } : {}),
+    ...(storage ? { STORAGE: storage } : {}) };
   const isolatedSpike = input.SUPPLYGRID_F02_SPIKE === 'yes';
   if (isolatedSpike && auth) throw new Error('The isolated spike and application authentication cannot run together.');
   if (isolatedSpike || input.SUPPLYGRID_F02_TEST_DATABASE === 'yes') {
@@ -31,7 +38,7 @@ export function validateEnvironment(input: Record<string, unknown>): ApiEnvironm
       .filter(([key]) => /^(?:PG|DATABASE|MIGRATION_DB|TEST_DATABASE|TEST_MIGRATION_DB)/i.test(key))
       .map(([key, value]) => [key, typeof value === 'string' ? value : undefined]));
     const database = loadTestDatabaseConfig({ ...testDatabaseEnvironment, NODE_ENV: mode });
-    return { NODE_ENV: mode, APP_PORT: port, DATABASE: database, ...authEnvironment };
+    return { NODE_ENV: mode, APP_PORT: port, DATABASE: database, ...services };
   }
 
   const databaseEnvironment = Object.fromEntries(
@@ -39,5 +46,5 @@ export function validateEnvironment(input: Record<string, unknown>): ApiEnvironm
       .map((key) => [key, typeof input[key] === 'string' ? input[key] : undefined]),
   );
   const database = loadDatabaseConfig(databaseEnvironment);
-  return { NODE_ENV: mode, APP_PORT: port, DATABASE: database, ...authEnvironment };
+  return { NODE_ENV: mode, APP_PORT: port, DATABASE: database, ...services };
 }
