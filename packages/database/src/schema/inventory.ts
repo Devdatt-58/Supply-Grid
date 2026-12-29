@@ -237,6 +237,7 @@ export const outboxEvents = pgTable("outbox_events", {
   payload: jsonb().notNull(), occurredAt: at("occurred_at").notNull(), publishedAt: at("published_at"),
 }, (t) => [
   index("outbox_pending").on(t.occurredAt, t.eventId).where(sql`${t.publishedAt} IS NULL`),
+  unique("outbox_event_tenant_id").on(t.organizationId, t.eventId),
   foreignKey({ name: "outbox_inventory_operation_fk", columns: [t.organizationId, t.operationId],
     foreignColumns: [inventoryCommands.organizationId, inventoryCommands.id] }),
   check("inventory_outbox_fields", sql`${t.eventType} ~ '^[a-z][a-z.]+[.]v[1-9][0-9]*$' AND ${t.schemaVersion} > 0
