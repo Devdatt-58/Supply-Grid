@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { confirmImportJobSchema, createUploadSchema, exportJobSchema, fileLimits, importPreviewJobSchema,
+  forecastQuerySchema, forecastRequestSchema, historicalPreviewSchema,
   jobKeySchema,jobListQuerySchema,jobReplaySchema,organizationIdSchema, requestIdSchema,
   type ConfirmImportJob,type CreateUpload,type ExportJob,type ImportPreviewJob } from '@supplygrid/contracts';
 import { ZodValidationPipe } from '../../http/boundary';
@@ -49,6 +50,36 @@ export class JobsController {
   confirm(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,
     @Body(new ZodValidationPipe(confirmImportJobSchema)) input: ConfirmImportJob) {
     return this.jobs.enqueue(req.accountSession,org,'catalog.import',input.previewJobId,requestId(req),input);
+  }
+
+  @Post('imports/demand-preview-jobs')
+  @HttpCode(202)
+  demandPreview(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Headers('idempotency-key') raw: string | undefined,
+    @Body(new ZodValidationPipe(historicalPreviewSchema)) input: ReturnType<typeof historicalPreviewSchema.parse>) {
+    return this.jobs.intelligence(req.accountSession, org, 'demand.preview', keyPipe.transform(raw), requestId(req), input);
+  }
+
+  @Post('imports/demand-confirmation-jobs')
+  @HttpCode(202)
+  demandConfirm(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Body(new ZodValidationPipe(confirmImportJobSchema)) input: ConfirmImportJob) {
+    return this.jobs.intelligence(req.accountSession, org, 'demand.import', input.previewJobId, requestId(req), input);
+  }
+
+  @Post('forecast-runs')
+  @HttpCode(202)
+  runForecast(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Headers('idempotency-key') raw: string | undefined,
+    @Body(new ZodValidationPipe(forecastRequestSchema)) input: ReturnType<typeof forecastRequestSchema.parse>) {
+    return this.jobs.intelligence(req.accountSession, org, 'forecast.run', keyPipe.transform(raw), requestId(req), input);
+  }
+
+  @Get(['forecasts', 'demand-history'])
+  @Header('Cache-Control','no-store')
+  forecast(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
+    @Query(new ZodValidationPipe(forecastQuerySchema)) input: ReturnType<typeof forecastQuerySchema.parse>) {
+    return this.jobs.forecast(req.accountSession, org, input.warehouseId, input.variantId, input.horizon ?? 30, input.runId ?? null);
   }
 
   @Post('exports/jobs')

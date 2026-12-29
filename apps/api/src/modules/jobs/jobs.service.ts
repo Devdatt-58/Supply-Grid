@@ -1,7 +1,7 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload } from '@supplygrid/contracts';
-import { accessFile, createUpload, readJobs, replayJob, submitJob, type TenantTransaction } from '@supplygrid/database';
+import { fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload, forecastViewSchema } from '@supplygrid/contracts';
+import { accessFile, createUpload, readJobs, replayJob, submitJob, submitIntelligence, readForecast, type TenantTransaction } from '@supplygrid/database';
 import type { ApiEnvironment } from '../../config/env.schema';
 import { PublicApiException } from '../../http/boundary';
 import { InvalidStoredCsv, PrivateStorage } from '../../infrastructure/storage/private-storage';
@@ -80,6 +80,15 @@ export class JobsService implements OnApplicationShutdown {
       }
       return submitJob(scope,type,key,requestId,payload);
     }));
+  }
+
+  async intelligence(session: Session, org: string, type: string, key: string, requestId: string, input: object) {
+    if (type.startsWith('demand.')) this.requireStorage();
+    return jobStatusSchema.parse(await this.run(session, org, 'write', scope => submitIntelligence(scope, type, key, requestId, input)));
+  }
+
+  async forecast(session: Session, org: string, warehouse: string, variant: string, horizon: number, runId: string | null) {
+    return forecastViewSchema.parse(await this.run(session, org, 'read', scope => readForecast(scope, warehouse, variant, horizon, runId)));
   }
 
   async status(session: Session,org: string,id: string) {
