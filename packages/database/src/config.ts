@@ -4,7 +4,7 @@ import { isIP } from "node:net";
 import { TextDecoder } from "node:util";
 import { lifecycleConfig } from "./scripts/target-guard.js";
 
-type DatabaseRole = "supplygrid_app" | "supplygrid_migrator" | "supplygrid_test_runtime";
+type DatabaseRole = "supplygrid_app" | "supplygrid_migrator" | "supplygrid_test_runtime" | "supplygrid_worker" | "supplygrid_test_worker";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export interface ConnectionConfig {
@@ -79,6 +79,15 @@ function fromEnvironment(env: Environment, prefix: string, role: DatabaseRole): 
 
 export function loadDatabaseConfig(env: Environment): DatabaseConfig {
   return validateConnectionConfig(fromEnvironment(env, "DATABASE", "supplygrid_app"), "supplygrid_app");
+}
+
+export function loadWorkerDatabaseConfig(env: Environment): ConnectionConfig {
+  const test = env.NODE_ENV === "test";
+  const config = fromEnvironment(env, "WORKER_DB", test ? "supplygrid_test_worker" : "supplygrid_worker");
+  if (test && (config.host !== "127.0.0.1" || config.database !== "supplygrid_test")) {
+    throw new Error("Invalid isolated worker database identity.");
+  }
+  return config;
 }
 
 export function loadMigrationConfig(env: Environment): ConnectionConfig {

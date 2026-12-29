@@ -9,7 +9,7 @@ fi
 
 umask 077
 credentials="$(mktemp -d "$RUNNER_TEMP/supplygrid-ci.XXXXXXXX")"
-for role in dev_migrate dev_runtime test_migrate test_runtime; do
+for role in dev_migrate dev_runtime test_migrate test_runtime dev_worker test_worker; do
   node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' > "$credentials/$role"
 done
 
@@ -27,6 +27,13 @@ PGPASSWORD="$CI_BOOTSTRAP_PASSWORD" docker exec -i -e PGPASSWORD "$CI_POSTGRES_C
   psql -X -w -h 127.0.0.1 -U supplygrid_ci_bootstrap -d supplygrid_ci -v ON_ERROR_STOP=1 \
   < scripts/database/provision-tenant-roles.sql
 
+for target in dev test; do
+  PGPASSWORD="$CI_BOOTSTRAP_PASSWORD" SG_WORKER_PASSWORD="$(<"$credentials/${target}_worker")" \
+    docker exec -i -e PGPASSWORD -e SG_WORKER_PASSWORD "$CI_POSTGRES_CONTAINER" \
+    psql -X -w -h 127.0.0.1 -U supplygrid_ci_bootstrap -d "supplygrid_${target}" \
+    < scripts/database/provision-worker.sql
+done
+
 {
   echo "SUPPLYGRID_TEST_LIFECYCLE_APPROVED=yes"
   echo "SUPPLYGRID_EXPECT_FRESH=yes"
@@ -42,4 +49,9 @@ PGPASSWORD="$CI_BOOTSTRAP_PASSWORD" docker exec -i -e PGPASSWORD "$CI_POSTGRES_C
   echo "TEST_DATABASE_NAME=supplygrid_test"
   echo "TEST_DATABASE_USER=supplygrid_test_runtime"
   echo "TEST_DATABASE_PASSWORD_FILE=$credentials/test_runtime"
+  echo "WORKER_DB_HOST=127.0.0.1"
+  echo "WORKER_DB_PORT=5432"
+  echo "WORKER_DB_NAME=supplygrid_test"
+  echo "WORKER_DB_USER=supplygrid_test_worker"
+  echo "WORKER_DB_PASSWORD_FILE=$credentials/test_worker"
 } >> "$GITHUB_ENV"

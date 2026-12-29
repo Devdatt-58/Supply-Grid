@@ -32,19 +32,24 @@ export function createTestDatabaseClient(config: TestDatabaseConfig, mode: strin
   return openDatabaseClient(validated);
 }
 
-function openDatabaseClient(validated: ConnectionConfig): DatabaseClient {
+export function createWorkerDatabaseClient(config: ConnectionConfig): DatabaseClient {
+  const role = config.user === "supplygrid_test_worker" ? "supplygrid_test_worker" : "supplygrid_worker";
+  return openDatabaseClient(validateConnectionConfig(config, role), 4, "supplygrid-worker");
+}
+
+function openDatabaseClient(validated: ConnectionConfig, max = 10, applicationName = "supplygrid-api"): DatabaseClient {
   const pool = new Pool({
     host: validated.host,
     port: validated.port,
     database: validated.database,
     user: validated.user,
     password: readPasswordFile(validated.passwordFile),
-    max: 10,
+    max,
     min: 0,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30000,
     statement_timeout: 10000,
-    application_name: "supplygrid-api",
+    application_name: applicationName,
   });
   pool.on("error", () => {
     process.emitWarning("An idle database connection failed.", { code: "SUPPLYGRID_DB_IDLE_ERROR" });
