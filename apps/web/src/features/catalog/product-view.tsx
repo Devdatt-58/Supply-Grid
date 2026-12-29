@@ -10,6 +10,7 @@ import { Table, TableCell, TableHead } from "@/components/ui/table";
 import { workspaceDataKey } from "@/features/organizations/organization-api";
 import { controlClass, panelClass } from "@/features/organizations/workspace-fields";
 import { ApiClientError } from "@/lib/api-client";
+import { requestExport } from "@/features/jobs/jobs-api";
 import { CatalogNavigation } from "./catalog-navigation";
 import { CatalogImport } from "./catalog-import";
 import { barcodeLookup, downloadCsv, listProducts, productError, readProduct, readVariant } from "./product-api";
@@ -79,6 +80,8 @@ function ProductList(props: ProductWorkspace) {
   const canExport = workspace.permissions.includes("product:export");
   const result = useProductQuery(props, ["list", filters, cursor], (signal) => listProducts(workspace.id, filters, cursor, signal));
   const exported = useMutation({ mutationFn: () => downloadCsv(workspace.id, filters, includeCost) });
+  const [exportKey,setExportKey]=useState("");
+  const background=useMutation({mutationFn:(key:string)=>requestExport(workspace.id,{filters,includePurchasePrice:includeCost},key)});
 
   return <div className="space-y-4"><section className={`${panelClass} space-y-4`}>
     <form className="space-y-3" onSubmit={(event) => {
@@ -87,7 +90,7 @@ function ProductList(props: ProductWorkspace) {
       const next = productFiltersSchema.safeParse({ search: raw.get("search") || undefined, status: raw.get("status") ?? "active",
         sort: raw.get("sort"), direction: raw.get("direction"), categoryId: raw.get("categoryId") || undefined, brandId: raw.get("brandId") || undefined });
       setValidation(!next.success);
-      if (next.success) { setFilters(next.data); setCursor(""); exported.reset(); }
+      if (next.success) { setFilters(next.data); setCursor(""); exported.reset(); background.reset(); setExportKey(""); }
     }}>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <TextField label="Search products" type="search" name="search" maxLength={120} placeholder="Name, SKU or barcode" />
@@ -108,10 +111,16 @@ function ProductList(props: ProductWorkspace) {
         {canWrite && <Button asChild><a href={`${base}/new`}>Add product</a></Button>}
         {canExport && <Button type="button" variant="outline" disabled={exported.isPending} onClick={() => exported.mutate()}>
           {exported.isPending ? "Preparing CSV…" : "Export CSV"}</Button>}
+        {canExport && (background.data ? <Button variant="outline" asChild>
+          <a href={`/${workspace.slug}/jobs/${background.data.id}`}>View export progress</a></Button> :
+          <Button type="button" variant="outline" disabled={background.isPending} onClick={()=>{
+            const key=exportKey||crypto.randomUUID();setExportKey(key);background.mutate(key);
+          }}>{background.isPending?"Submitting…":"Export in background"}</Button>)}
       </div>
       {canExport && cost && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeCost}
-        onChange={(event) => setIncludeCost(event.target.checked)} /> Include purchase prices</label>}
+        onChange={(event) => {setIncludeCost(event.target.checked);background.reset();setExportKey("");}} /> Include purchase prices</label>}
       {exported.isError && <p role="alert" className="text-sm text-destructive">{exported.error.message}</p>}
+      {background.isError && <p role="alert" className="text-sm text-destructive">{productError(background.error)}</p>}
     </form>
   </section><section className={`${panelClass} space-y-4`}>
     {result.isPending && <LoadingState label="Loading products…" />}

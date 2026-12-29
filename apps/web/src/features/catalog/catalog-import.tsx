@@ -11,12 +11,23 @@ import { controlClass, panelClass } from "@/features/organizations/workspace-fie
 import { confirmCsv, previewCsv, productError, readCsvHeader } from "./product-api";
 import type { ProductWorkspace } from "./product-fields";
 
-const fieldLabels = {
+export const fieldLabels = {
   name: "Product name", sku: "SKU", unitCode: "Unit code", categoryCode: "Category code", brandCode: "Brand code", description: "Description",
   hsn: "HSN", barcode: "Barcode", packMultiple: "Pack multiple", purchasePrice: "Purchase price", sellingPrice: "Selling price",
   weightMg: "Weight (mg)", batchTracking: "Batch tracking", expiryTracking: "Expiry tracking",
 };
 const normalizeHeader = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export function suggestColumnMapping(headers: string[]) {
+  const mapping: CsvMapping = {};
+  const assigned = new Set<number>();
+  for (const key of csvFields) {
+    const position = headers.findIndex((label, index) => !assigned.has(index) &&
+      [normalizeHeader(key), normalizeHeader(fieldLabels[key])].includes(normalizeHeader(label)));
+    if (position >= 0) { mapping[key] = position; assigned.add(position); }
+  }
+  return mapping;
+}
 
 export function CatalogImport({ workspace, viewer }: ProductWorkspace) {
   const client = useQueryClient();
@@ -25,12 +36,7 @@ export function CatalogImport({ workspace, viewer }: ProductWorkspace) {
   const [mapping, setMapping] = useState<CsvMapping>({});
   const [validation, setValidation] = useState("");
   const header = useMutation({ mutationFn: (input: File) => readCsvHeader(workspace.id, input), onSuccess: ({ headers }) => {
-    const selected: CsvMapping = {};
-    for (const key of csvFields) {
-      const position = headers.findIndex((label) => [normalizeHeader(key), normalizeHeader(fieldLabels[key])].includes(normalizeHeader(label)));
-      if (position >= 0) selected[key] = position;
-    }
-    setMapping(selected);
+    setMapping(suggestColumnMapping(headers));
   } });
   const preview = useMutation({ mutationFn: ({ source, map, expectedCurrency }: { source: File; map: CsvMapping; expectedCurrency: string }) =>
     previewCsv(workspace.id, source, map, expectedCurrency) });
@@ -63,6 +69,7 @@ export function CatalogImport({ workspace, viewer }: ProductWorkspace) {
       {validation && <p role="alert" className="text-sm text-destructive">{validation}</p>}
       {header.isError && <p role="alert" className="text-sm text-destructive">{productError(header.error)}</p>}
       <Button type="submit" disabled={pending}>{header.isPending ? "Reading…" : "Map CSV columns"}</Button>
+      <Button variant="outline" asChild><a href={`/${workspace.slug}/jobs/import`}>Import a large CSV</a></Button>
     </form>
     {header.data && file && <form className={`${panelClass} space-y-4`} onSubmit={(event) => {
       event.preventDefault(); confirm.reset(); preview.mutate({ source: file, map: mapping, expectedCurrency: currency });
