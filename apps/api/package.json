@@ -15,6 +15,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
+    "start:worker": "node dist/worker",
     "lint": "eslint .",
     "typecheck": "tsc --project tsconfig.json --noEmit --incremental false",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
@@ -30,9 +31,14 @@
     "test:procurement:integration": "node --test --test-concurrency=1 test/f08-suppliers.integration.mjs test/f09-procurement.integration.mjs",
     "test:sales:integration": "node --test --test-concurrency=1 test/f10-sales.integration.mjs",
     "test:transfers:integration": "node --test --test-concurrency=1 test/f11-transfers.integration.mjs",
+    "test:jobs:integration": "node --test --test-concurrency=1 test/f12-jobs.integration.mjs",
+    "test:files:integration": "node --test --test-concurrency=1 test/f12-files-http.integration.mjs",
+    "test:notifications:integration": "node --test --test-concurrency=1 test/f13-notifications.integration.mjs",
     "test:catalog:integration": "node --test test/f05-catalog.integration.mjs test/f05-products.integration.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1015.0",
+    "@aws-sdk/s3-request-presigner": "3.1015.0",
     "@nestjs/common": "12.6.3",
     "@nestjs/config": "12.1.1",
     "@nestjs/core": "12.6.3",
@@ -41,10 +47,14 @@
     "@supplygrid/contracts": "workspace:*",
     "@supplygrid/database": "workspace:*",
     "better-auth": "1.7.31",
+    "bullmq": "5.58.5",
     "csv-parse": "7.0.3",
+    "ioredis": "5.7.0",
     "pino": "10.4.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "socket.io": "4.8.3",
+    "socket.io-client": "4.8.3"
   },
   "devDependencies": {
     "@nestjs/cli": "12.0.15",

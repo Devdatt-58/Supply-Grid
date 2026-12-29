@@ -31,8 +31,35 @@ services:
       retries: 10
       start_period: 10s
 
+  redis-queue:
+    image: redis:7.4-alpine
+    profiles: [async]
+    command: [redis-server, --appendonly, 'yes', --appendfsync, everysec, --maxmemory, 256mb, --maxmemory-policy, noeviction]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_queue_data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  redis-cache:
+    image: redis:7.4-alpine
+    profiles: [async]
+    command: [redis-server, --save, '', --appendonly, 'no', --maxmemory, 64mb, --maxmemory-policy, allkeys-lru]
+    ports:
+      - "127.0.0.1:6381:6379"
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
 volumes:
   postgres_data:
+  redis_queue_data:
 
 secrets:
   postgres_bootstrap_password:

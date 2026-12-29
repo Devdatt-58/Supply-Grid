@@ -8,3 +8,4 @@ allowBuilds:
   '@parcel/watcher@2.6.0': false
   sharp: false
   unrs-resolver: false
+  msgpackr-extract: false
