@@ -8,6 +8,7 @@ import { assertReviewedMigration, type MigrationPlan } from "./reviewed-files.js
 import { eventEntrypoints,eventRelations,jobEntrypoints,jobRelations,outboxEntrypoints,outboxRelations,
   maintenanceEntrypoints,reviewEvents,reviewJobs,reviewMaintenance,reviewOutbox } from "./jobs-review.js";
 import { actorEntrypoints,fileEntrypoints,fileRelations,reviewActorBoundaries,reviewFiles } from "./files-review.js";
+import { forecastEntrypoints, forecastRelations, reviewIntelligence } from "./intelligence-review.js";
 import { notificationEntrypoints,notificationRelations,reviewNotifications } from "./notifications-review.js";
 import { employeeRelations, reviewEmployeeCatalog } from "./employee-catalog.js";
 import { catalogMasterRoutines, catalogRelations, reviewCatalogMasters } from "./catalog-review.js";
@@ -44,7 +45,8 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   plan: MigrationPlan = "foundation"): Promise<void> {
   stage("reviewed migration files");
   if (plan === "spike" && target !== "test") throw new Error("F02.01 requires the test target.");
-  const hasFairness = plan === "application";
+  const hasForecast = plan === "application";
+  const hasFairness = hasForecast || plan === "f13";
   const hasNotifications = hasFairness || plan === "notifications";
   const hasActorBoundary = hasNotifications || plan === "async";
   const hasFiles = hasActorBoundary || plan === "files";
@@ -122,6 +124,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
     ...(hasEvents ? eventRelations.map((name) => `public.${name}`) : []),
     ...(hasFiles ? fileRelations.map((name) => `public.${name}`) : []),
     ...(hasNotifications ? notificationRelations.map((name) => `public.${name}`) : []),
+    ...(hasForecast ? forecastRelations.map((name) => `public.${name}`) : []),
   ].sort());
   assert.ok(relations.rows.every((row) => row.owner === targets[target].migrator));
   if (fresh) return; // No relation means no foundation table or migration history.
@@ -287,7 +290,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
       ...(hasOutbox ? outboxEntrypoints : []),...(hasEvents ? eventEntrypoints : []),
       ...(hasMaintenance ? maintenanceEntrypoints : []),...(hasFiles ? fileEntrypoints : []),
       ...(hasActorBoundary ? actorEntrypoints : []),...(hasNotifications ? notificationEntrypoints : []),
-      ...(hasFairness ? ["f13_queue_claim"] : [])]]);
+      ...(hasFairness ? ["f13_queue_claim"] : []),...(hasForecast ? forecastEntrypoints : [])]]);
     assert.deepEqual(unexpectedDefiners.rows, [], "Unexpected security-definer routine");
     const privileges = await client.query(`SELECT
       has_schema_privilege($2, 'public', 'CREATE') AS helper_ddl,
@@ -372,6 +375,10 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   if (hasNotifications) {
     stage("notification persistence, audience and delivery privileges");
     await reviewNotifications(client,target,hasFairness);
+  }
+  if (hasForecast) {
+    stage("forecast policies, data ownership and routine privileges");
+    await reviewIntelligence(client, target);
   }
 }
 

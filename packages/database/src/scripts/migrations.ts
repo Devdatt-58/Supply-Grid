@@ -42,7 +42,7 @@ export async function applyMigrations(client: Client, target: Target, spike = fa
     }
     if (spike || applied > 0) {
       const applicationPlans = ["foundation", "foundation", "auth", "tenancy-base", "tenancy-audit", "tenancy-session",
-        "tenancy", "employees", "masters", "products", "warehouses", "inventory", "suppliers", "procurement", "customers", "sales", "fulfillment", "returns", "transfers", "jobs", "outbox", "events", "maintenance", "files", "async", "notifications", "application"] as const;
+        "tenancy", "employees", "masters", "products", "warehouses", "inventory", "suppliers", "procurement", "customers", "sales", "fulfillment", "returns", "transfers", "jobs", "outbox", "events", "maintenance", "files", "async", "notifications", "f13", "application"] as const;
       const plan = spike && applied > 1 ? "spike" : applicationPlans[applied]!;
       await reviewState(client, target, applied === 0, undefined, plan);
     }

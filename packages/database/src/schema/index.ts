@@ -14,3 +14,4 @@ export * from "./transfers.js";
 export * from "./jobs.js";
 export * from "./files.js";
 export * from "./notifications.js";
+export * from "./intelligence.js";
