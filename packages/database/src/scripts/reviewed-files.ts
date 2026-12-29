@@ -79,12 +79,14 @@ const queueFairness = { name: "0025_f13_queue_fairness.sql", hash: "58b08febe5c2
 
 const forecasting = { name: "0026_f14_forecasting.sql", hash: "9d4105a4a789fcf568e8e9f19fbed00b4b8a3f80d19bbbb2feab92fb2234143a", timestamp: 1798531907306 };
 
+const decisions = { name: "0027_f15_decisions.sql", hash: "eb39f85e5a0bbf53a19446a6d947c69b106fabd1c2ac5628a06ed2f83f68ad9d", timestamp: 1798546673815 };
+
 export type MigrationPlan = "foundation" | "auth" | "tenancy-base" | "tenancy-audit" | "tenancy-session" | "tenancy" |
-  "employees" | "masters" | "products" | "warehouses" | "inventory" | "suppliers" | "procurement" | "customers" | "sales" | "fulfillment" | "returns" | "transfers" | "jobs" | "outbox" | "events" | "maintenance" | "files" | "async" | "notifications" | "f13" | "application" | "spike";
+  "employees" | "masters" | "products" | "warehouses" | "inventory" | "suppliers" | "procurement" | "customers" | "sales" | "fulfillment" | "returns" | "transfers" | "jobs" | "outbox" | "events" | "maintenance" | "files" | "async" | "notifications" | "f13" | "f14" | "application" | "spike";
 
 export function assertReviewedMigration(plan: MigrationPlan = "application") {
   const expected = plan === "spike" ? [foundation, authSpike] :
-    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products, warehouses, inventory, suppliers, procurement, customers, sales, fulfillment, returns, transfers, jobs, outbox, events, maintenance, files, actorBoundaries, notifications, queueFairness, forecasting];
+    [foundation, applicationAuth, organizations, settingsAudit, sessionRevalidation, transferSessionGuard, employees, catalogMasters, products, warehouses, inventory, suppliers, procurement, customers, sales, fulfillment, returns, transfers, jobs, outbox, events, maintenance, files, actorBoundaries, notifications, queueFairness, forecasting, decisions];
   const folder = plan === "spike" ? spikeMigrationsFolder : migrationsFolder;
   assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith(".sql")).sort(), expected.map(({ name }) => name));
   assert.deepEqual(JSON.parse(readFileSync(resolve(folder, "meta/_journal.json"), "utf8")), {
@@ -112,6 +114,7 @@ export function assertReviewedMigration(plan: MigrationPlan = "application") {
       ["0024_snapshot.json", "ad6513ed66f05ff18056611aa635ee3bdf87546649b1795e1f7c691e7d3a8261"],
       ["0025_snapshot.json", "c7dfe08c5f57857ad4c99e6e7cf5fc30793decc76297e141a57cb66cf025b91b"],
       ["0026_snapshot.json", "c087b79ebd590ea7934ee3b18a0ec751e7dc911d12244b2857c15aacfc982d2e"],
+      ["0027_snapshot.json", "104d753344dc355b2ebbf188e8ef5ce80f9990cdbc5162fba2206830feb9d6e6"],
     ] as const) {
       const bytes = readFileSync(resolve(folder, "meta", snapshot));
       assert.equal(createHash("sha256").update(bytes).digest("hex"), hash, "Reviewed commercial snapshot drift");
@@ -120,7 +123,7 @@ export function assertReviewedMigration(plan: MigrationPlan = "application") {
   const applied = { foundation: 1, auth: 2, "tenancy-base": 3, "tenancy-audit": 4, "tenancy-session": 5, tenancy: 6,
     employees: 7, masters: 8, products: 9, warehouses: 10, inventory: 11, suppliers: 12, procurement: 13, customers: 14,
     sales: 15, fulfillment: 16, returns: 17, transfers: 18, jobs: 19, outbox: 20, events: 21, maintenance: 22, files: 23,
-    async: 24, notifications: 25, f13: 26, application: 27, spike: 2 }[plan];
+    async: 24, notifications: 25, f13: 26, f14: 27, application: 28, spike: 2 }[plan];
   const history = expected.slice(0, applied);
   return history.map(({ hash, timestamp }) => ({ hash, created_at: String(timestamp) }));
 }

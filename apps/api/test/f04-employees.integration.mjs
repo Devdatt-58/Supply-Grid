@@ -52,7 +52,7 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
     ...(role === "operations_manager" ? ["member:read"] : []), "product:read",
     ...(["operations_manager", "sales_employee"].includes(role) ? ["product:sell-price:read"] : []),
     ...(["operations_manager", "procurement_manager"].includes(role) ? ["forecast:read"] : []),
-    "warehouse:read",
+    "warehouse:read", "recommendation:read",
   ].sort();
 
   async function expect(path, account, status, options = {}) {
