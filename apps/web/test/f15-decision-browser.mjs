@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { inventoryHttpFixture } from '../../api/test/f07-http-fixtures.mjs';
 import { confirm, preview, terminal } from '../../api/test/f14-http-fixtures.mjs';
 
-test('F15 production browser shows scoped stockout evidence and links to it from the inbox', { timeout: 120_000 }, async () => {
+test('F15 and F16 production browser shows scoped evidence and supports mobile recommendation review', { timeout: 150_000 }, async (context) => {
   const f = await inventoryHttpFixture('127.0.0.25');
   const sku = 'DECISION-BROWSER';
   const stock = await f.product(sku);
@@ -24,6 +24,7 @@ test('F15 production browser shows scoped stockout evidence and links to it from
   const { chromium } = await import(pathToFileURL(module).href);
   const browser = await chromium.launch({ executablePath, headless: true, args: ['--disable-background-networking'] });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(15_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const button = name => page.getByRole('button', { name, exact: true });
@@ -45,7 +46,30 @@ test('F15 production browser shows scoped stockout evidence and links to it from
     await page.getByRole('link', { name: 'Recommendation ready for review' }).first().click();
     await page.getByRole('heading', { name: 'Recommendation evidence' }).waitFor();
     await page.getByRole('heading', { name: 'Projected stockout' }).waitFor();
+    await page.goto(new URL(`/${f.org.slug}/action-center`, f.origin).href);
+    await page.getByRole('heading', { name: 'Action Center', exact: true }).waitFor();
+    await page.getByLabel('Warehouse', { exact: true }).selectOption(f.central.id);
+    await page.getByLabel('Priority', { exact: true }).selectOption('2');
+    await page.getByLabel('Type', { exact: true }).selectOption('stockout');
+    await page.getByRole('link', { name: sku, exact: true }).click();
+    await button('Approve recommendation').click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Reason').fill('Reviewed the shortage evidence');
+    await form.getByRole('button', { name: 'Approve recommendation', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Approved' }).waitFor();
+    await page.getByRole('heading', { name: 'Audit timeline' }).waitFor();
+    await page.getByText('Reviewed the shortage evidence', { exact: true }).waitFor();
+    assert.equal(await button('Revalidate and create draft').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     assert.deepEqual(errors, []);
+  } catch (error) {
+    try {
+      context.diagnostic(`Screen headings: ${(await page.getByRole('heading').allTextContents()).join(', ')}`);
+      context.diagnostic(`Alerts: ${(await page.getByRole('alert').allTextContents()).join(', ')}`);
+    } catch {
+      context.diagnostic('Screen diagnostics were unavailable during navigation.');
+    }
+    throw error;
   } finally {
     await browser.close();
   }
