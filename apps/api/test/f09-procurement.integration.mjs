@@ -74,4 +74,10 @@ test("F09 compiled purchase workflow, financial projections, custody and return 
   await act(id, "close", owner, 200, { version: (await detail(id)).version, reason });
   assert.equal((await detail(id)).status, "closed");
   assert.ok((await f.expect(`${root}/suppliers/${supplier.id}/purchase-history`, owner, 200)).items.some((item) => item.id === id));
+  const report = await f.expect(`${root}/analytics/procurement?warehouseId=${central.id}`,owner,200);
+  assert.deepEqual([report.totals.issued,report.totals.receipts,report.totals.expenditure],['1','1','1019.23']);
+  assert.deepEqual([report.rows[0].values.received,report.rows[0].values.rejected,report.rows[0].values.pendingInspection],['490','20','0']);
+  const quality = await f.expect(`${root}/analytics/suppliers?warehouseId=${central.id}`,owner,200);
+  assert.equal(quality.rows.find(row=>row.resourceId===supplier.id).values.onTime,null);
+  await f.expect(`${root}/analytics/procurement?warehouseId=${central.id}`,staff,403);
 });
