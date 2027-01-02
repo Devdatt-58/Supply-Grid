@@ -1,7 +1,9 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload, forecastViewSchema, decisionViewSchema, type decisionPolicySchema } from '@supplygrid/contracts';
-import { accessFile, createUpload, readJobs, replayJob, submitJob, submitIntelligence, readForecast, readDecisions, saveDecisionPolicy, type TenantTransaction } from '@supplygrid/database';
+import { actionCenterDetail, actionCenterPage, actionCenterSummary, recommendationCommandResult, recommendationOutcome,
+  fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload, forecastViewSchema, decisionViewSchema, type decisionPolicySchema } from '@supplygrid/contracts';
+import { accessFile, createUpload, readJobs, replayJob, submitJob, submitIntelligence, readForecast, readDecisions, saveDecisionPolicy,
+  readActionCenter, readRecommendation, reviewRecommendation, type TenantTransaction } from '@supplygrid/database';
 import type { ApiEnvironment } from '../../config/env.schema';
 import { PublicApiException } from '../../http/boundary';
 import { InvalidStoredCsv, PrivateStorage } from '../../infrastructure/storage/private-storage';
@@ -93,6 +95,21 @@ export class JobsService implements OnApplicationShutdown {
 
   async decisions(session: Session, org: string, warehouse: string, variant: string | null, id: string | null, history: boolean) {
     return decisionViewSchema.parse(await this.run(session, org, 'read', scope => readDecisions(scope, warehouse, variant, id, history)));
+  }
+
+  async actionCenter(session: Session, org: string, filter: object, summary: boolean) {
+    const result = await this.run(session, org, 'read', scope => readActionCenter(scope, filter, summary));
+    return (summary ? actionCenterSummary : actionCenterPage).parse(result);
+  }
+
+  async recommendation(session: Session, org: string, id: string, outcome: boolean) {
+    const { result } = await this.run(session, org, 'read', async scope => ({ result: await readRecommendation(scope, id, outcome) }));
+    return (outcome ? recommendationOutcome : actionCenterDetail).parse(result);
+  }
+
+  async review(session: Session, org: string, id: string, action: string, input: object, requestId: string) {
+    return recommendationCommandResult.parse(await this.run(session, org, 'write', scope =>
+      reviewRecommendation(scope, id, action, input, requestId)));
   }
 
   async policy(session: Session, org: string, input: ReturnType<typeof decisionPolicySchema.parse>) {

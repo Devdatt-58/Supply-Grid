@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Put, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { confirmImportJobSchema, createUploadSchema, exportJobSchema, fileLimits, importPreviewJobSchema,
+import { actionCenterQuery, recommendationCommand, recommendationCommandSchemas,
+  confirmImportJobSchema, createUploadSchema, exportJobSchema, fileLimits, importPreviewJobSchema,
   forecastQuerySchema, forecastRequestSchema, historicalPreviewSchema,
   decisionDetailQuerySchema, decisionPolicySchema, decisionQuerySchema, intelligenceScopeSchema,
   jobKeySchema,jobListQuerySchema,jobReplaySchema,organizationIdSchema, requestIdSchema,
@@ -13,6 +14,10 @@ const uuid=new ZodValidationPipe(organizationIdSchema);
 const requestId=(request: AccountRequest)=>requestIdSchema.parse(request.res?.locals.requestId);
 const keyPipe=new ZodValidationPipe(jobKeySchema);
 const listQuery=new ZodValidationPipe(jobListQuerySchema);
+const centerQuery=new ZodValidationPipe(actionCenterQuery);
+const legacyDecisionQuery=new ZodValidationPipe(decisionQuerySchema);
+const legacyDetailQuery=new ZodValidationPipe(decisionDetailQuerySchema);
+const commandName=new ZodValidationPipe(recommendationCommand);
 
 @Controller('organizations/:orgId')
 @UseGuards(AccountSessionGuard)
@@ -91,18 +96,51 @@ export class JobsController {
     return this.jobs.intelligence(req.accountSession, org, 'recommendation.run', keyPipe.transform(raw), requestId(req), input);
   }
 
-  @Get(['recommendations', 'recommendations/summary'])
+  @Get('recommendations')
   @Header('Cache-Control','no-store')
   decisions(@Req() req: AccountRequest, @Param('orgId',uuid) org: string,
-    @Query(new ZodValidationPipe(decisionQuerySchema)) input: ReturnType<typeof decisionQuerySchema.parse>) {
-    return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId, null, input.history === 'true');
+    @Query() query: Record<string, unknown>) {
+    if (query.variantId !== undefined) {
+      const input = legacyDecisionQuery.transform(query);
+      return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId, null, input.history === 'true');
+    }
+    return this.jobs.actionCenter(req.accountSession, org, centerQuery.transform(query), false);
+  }
+
+  @Get('recommendations/summary')
+  @Header('Cache-Control','no-store')
+  decisionSummary(@Req() req: AccountRequest, @Param('orgId',uuid) org: string, @Query() query: Record<string, unknown>) {
+    if (query.variantId !== undefined) {
+      const input = legacyDecisionQuery.transform(query);
+      return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId, null, input.history === 'true');
+    }
+    return this.jobs.actionCenter(req.accountSession, org, centerQuery.transform(query), true);
   }
 
   @Get('recommendations/:id')
   @Header('Cache-Control','no-store')
   decision(@Req() req: AccountRequest, @Param('orgId',uuid) org: string, @Param('id',uuid) id: string,
-    @Query(new ZodValidationPipe(decisionDetailQuerySchema)) input: ReturnType<typeof decisionDetailQuerySchema.parse>) {
-    return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId ?? null, id, true);
+    @Query() query: Record<string, unknown>) {
+    if (query.warehouseId !== undefined) {
+      const input = legacyDetailQuery.transform(query);
+      return this.jobs.decisions(req.accountSession, org, input.warehouseId, input.variantId ?? null, id, true);
+    }
+    return this.jobs.recommendation(req.accountSession, org, id, false);
+  }
+
+  @Get('recommendations/:id/outcome')
+  @Header('Cache-Control','no-store')
+  outcome(@Req() req: AccountRequest, @Param('orgId',uuid) org: string, @Param('id',uuid) id: string) {
+    return this.jobs.recommendation(req.accountSession, org, id, true);
+  }
+
+  @Post('recommendations/:id/:action')
+  @Header('Cache-Control','no-store')
+  @HttpCode(200)
+  review(@Req() req: AccountRequest, @Param('orgId',uuid) org: string, @Param('id',uuid) id: string,
+    @Param('action',commandName) action: ReturnType<typeof recommendationCommand.parse>, @Body() body: unknown) {
+    const input = new ZodValidationPipe(recommendationCommandSchemas[action]).transform(body);
+    return this.jobs.review(req.accountSession, org, id, action, input, requestId(req));
   }
 
   @Put('recommendation-policies')
