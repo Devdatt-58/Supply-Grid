@@ -15,6 +15,7 @@ export * from "./jobs.js";
 export * from "./intelligence.js";
 export * from "./decisions.js";
 export * from "./recommendations.js";
+export * from "./analytics.js";
 export * from "./events.js";
 export * from "./maintenance.js";
 export * from "./files.js";
