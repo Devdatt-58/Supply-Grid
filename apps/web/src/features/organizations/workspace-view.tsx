@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeftRight,Bell,Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, FileText, LayoutDashboard, Menu, Package, Settings2, ShoppingCart, Truck, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
-import type { CatalogKind, OrganizationProfile } from "@supplygrid/contracts";
+import type { AnalyticsReport, CatalogKind, OrganizationProfile } from "@supplygrid/contracts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/status-state";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
@@ -23,6 +23,7 @@ import { WarehouseSelector } from "@/features/warehouses/warehouse-selector";
 import { WarehouseView, warehouseTitles, type WarehouseRoute } from "@/features/warehouses/warehouse-view";
 import { DecisionEvidence, DecisionViewPanel, type DecisionPage } from "@/features/intelligence/decision-view";
 import { ActionCenter } from "@/features/intelligence/action-center";
+import { AnalyticsView } from "@/features/intelligence/analytics-view";
 import { ForecastView } from "@/features/intelligence/forecast-view";
 import { JobsView } from "@/features/jobs/jobs-view";
 import { LargeCsvImport } from "@/features/jobs/large-csv-import";
@@ -33,14 +34,14 @@ import { organizationsPath } from "./organization-selector";
 import { WorkspaceBoundary } from "./workspace-boundary";
 import { panelClass } from "./workspace-fields";
 
-type Page = "dashboard" | "resume" | "settings" | "employees" | "products" | "warehouses" | "inventory" | "suppliers" | "purchases" | "customers" | "sales" | "transfers" | "jobs" | "decisions" | "forecasting" | "action-center" | "notifications" | "notification-preferences";
+type Page = "dashboard" | "analytics" | "resume" | "settings" | "employees" | "products" | "warehouses" | "inventory" | "suppliers" | "purchases" | "customers" | "sales" | "transfers" | "jobs" | "decisions" | "forecasting" | "action-center" | "notifications" | "notification-preferences";
 type Identity = { id: string; slug: string; viewer: string };
 type WorkspaceRoute = { page: Page; path: string; label: string; icon: LucideIcon };
 type WorkspaceNavigation = { workspace: OrganizationProfile; viewer: string; page: Page; routes: WorkspaceRoute[] };
 const desktopViewport = "(min-width: 901px)";
 
 const titles: Record<Page, string> = {
-  dashboard: "Workspace overview", resume: "Resume setup", settings: "Business settings", employees: "Employees", products: "Products",
+  dashboard: "Operations overview", analytics: "Analytics", resume: "Resume setup", settings: "Business settings", employees: "Employees", products: "Products",
   warehouses: "Warehouses", inventory: "Inventory", suppliers: "Suppliers", purchases: "Purchase orders", customers: "Customers", sales: "Sales orders", transfers: "Stock transfers",
   jobs: "Import & export activity", forecasting: "Demand forecasting", decisions: "Replenishment planning", "action-center": "Action Center",
   notifications: "Notifications", "notification-preferences": "Notification preferences",
@@ -52,6 +53,7 @@ const employeeTitles = {
 const profilePath = "/settings/profile";
 
 type WorkspaceProps = { identity: Identity; page: Page; employeeRoute?: EmployeeRoute; catalogKind?: CatalogKind;
+  report?: AnalyticsReport; reportFilters?: { from?: string; to?: string; warehouseId?: string; page?: number };
   catalogRoute?: ProductRoute; warehouseRoute?: WarehouseRoute; inventoryRoute?: InventoryRoute; supplierRoute?: SupplierRoute;
   purchaseRoute?: PurchaseRoute; customerRoute?: CustomerRoute; salesRoute?: SalesRoute; transferRoute?: TransferRoute; jobRoute?: string; intelligenceRoute?: string; actionRoute?: string; decisionPage?: DecisionPage; evidence?: { id: string; warehouseId: string } };
 
@@ -60,7 +62,7 @@ export function WorkspaceView(props: WorkspaceProps) {
 }
 
 function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogRoute, warehouseRoute, inventoryRoute, supplierRoute,
-  purchaseRoute, customerRoute, salesRoute, transferRoute, jobRoute, intelligenceRoute, actionRoute, decisionPage, evidence }: WorkspaceProps) {
+  purchaseRoute, customerRoute, salesRoute, transferRoute, jobRoute, intelligenceRoute, actionRoute, decisionPage, evidence, report, reportFilters }: WorkspaceProps) {
   const workspace = useQuery({
     queryKey: workspaceDataKey(identity.viewer, identity.id),
     queryFn: ({ signal }) => fetchWorkspace(identity.id, signal),
@@ -101,6 +103,8 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
       [{ page: "sales" as const, path: `${base}/sales`, label: "Sales", icon: FileText }] : []),
     ...(data.permissions.includes("customer:read") ? [{ page: "customers" as const, path: `${base}/customers`, label: "Customers", icon: Users }] : []),
     ...(data.permissions.includes("forecast:read") ? [{page:"forecasting" as const,path:`${base}/forecasting`,label:"Forecasting",icon:ChartNoAxesCombined}] : []),
+    ...(hasInventory || data.permissions.some(permission => ["sales:read", "purchase:read", "forecast:read", "recommendation:read"].includes(permission))
+      ? [{page:"analytics" as const,path:`${base}/analytics`,label:"Analytics",icon:ChartNoAxesCombined}] : []),
     ...(data.permissions.includes("recommendation:read") ? [{page:"decisions" as const,path:`${base}/forecasting/replenishment`,label:"Replenishment",icon:ClipboardList}] : []),
     {page:"notifications",path:`${base}/notifications`,label:"Notifications",icon:Bell},
     ...(data.permissions.some(permission=>permission==="product:import"||permission==="product:export"||permission==="forecast:read"||permission==="recommendation:read") ?
@@ -158,13 +162,15 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
           {page === "action-center" && <ActionCenter key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={actionRoute} />}
           {page === "notifications" && <NotificationsView workspace={data} viewer={identity.viewer} />}
           {page === "notification-preferences" && <NotificationPreferences workspace={data} viewer={identity.viewer} />}
-          {page === "dashboard" && (
+          {page === "dashboard" && !data.setupComplete && (
             <section className={panelClass} aria-label="Workspace status">
               <h2 className="wrap-anywhere text-lg font-semibold">{data.name}</h2>
-              <p className="mt-2 text-sm text-muted-foreground">{data.setupComplete ? "Business setup is complete." : "Business profile created. Setup is in progress."}</p>
-              {!data.setupComplete && <Button className="mt-4" asChild><a href={`${base}/onboarding/resume`}>Resume setup</a></Button>}
+              <p className="mt-2 text-sm text-muted-foreground">Business profile created. Setup is in progress.</p>
+              <Button className="mt-4" asChild><a href={`${base}/onboarding/resume`}>Resume setup</a></Button>
             </section>
           )}
+          {(page === "dashboard" || page === "analytics") && <AnalyticsView workspace={data} viewer={identity.viewer}
+            dashboard={page === "dashboard"} report={report} filters={reportFilters ?? {}} />}
         </main>
       </div>
     </div>

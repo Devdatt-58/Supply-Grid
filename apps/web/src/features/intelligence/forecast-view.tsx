@@ -4,7 +4,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { fileLimits, type ForecastView, type OrganizationProfile } from "@supplygrid/contracts";
+import { fileLimits, organizationIdSchema, type ForecastView, type OrganizationProfile } from "@supplygrid/contracts";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/status-state";
@@ -26,7 +27,8 @@ const format = (value: number | null) => value === null ? "—" : value.toLocale
 const describe = (error: unknown) => error instanceof ApiClientError ? error.publicMessage ?? "This request is unavailable." : "This request could not be completed.";
 
 export function ForecastView({ workspace, viewer, route }: { workspace: OrganizationProfile; viewer: string; route?: string }) {
-  const [warehouseId, setWarehouse] = useState("");
+  const searchParams = useSearchParams();
+  const [warehouseId, setWarehouse] = useState(() => organizationIdSchema.safeParse(searchParams.get("warehouseId")).data ?? "");
   const [variantId, setVariant] = useState(route && !["import","accuracy","runs"].includes(route) ? route : "");
   const [search, setSearch] = useState("");
   const [horizon, setHorizon] = useState<7 | 14 | 30>(30);
@@ -72,6 +74,7 @@ export function ForecastView({ workspace, viewer, route }: { workspace: Organiza
         <label htmlFor="forecast-warehouse">Warehouse</label>
         <select id="forecast-warehouse" className={controlClass} value={location} onChange={event => { setWarehouse(event.target.value); runKey.current = ""; }}>
           <option value="">Choose warehouse</option>
+          {location && !warehouses.data?.items.some(item => item.id === location) && <option value={location}>Selected warehouse</option>}
           {warehouses.data?.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </div>
