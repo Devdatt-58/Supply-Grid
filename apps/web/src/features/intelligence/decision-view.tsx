@@ -22,7 +22,7 @@ const pageName: Record<DecisionPage, string> = {
   replenishment: "Replenishment planning", suppliers: "Supplier comparison",
   expiry: "Expiry insights", stockout: "Projected stockout",
 };
-const kindName: Record<DecisionKind, string> = {
+export const kindName: Record<DecisionKind, string> = {
   stockout: "Projected stockout", replenishment: "Replenishment", redistribution: "Warehouse redistribution",
   expiry: "Expiry risk", overstock: "Aged and excess stock", "supplier-comparison": "Supplier comparison",
 };
@@ -75,7 +75,7 @@ function SupplierComparison({ item }: { item: Item }) {
   </Table>;
 }
 
-function Recommendation({ item }: { item: Item }) {
+export function Recommendation({ item }: { item: Item }) {
   return <article className={`${panelClass} space-y-4`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">{kindName[item.kind]}</h2>
@@ -192,5 +192,7 @@ export function DecisionEvidence({ workspace, viewer, evidence }: {
   if (detail.isPending) return <LoadingState label="Loading recommendation evidence…" />;
   if (detail.isError) return <ErrorState title="Evidence unavailable" description={describe(detail.error)} />;
   const [item] = detail.data.items;
-  return item ? <Recommendation item={item} /> : <EmptyState title="Evidence unavailable" description="This record could not be found." />;
+  return item ? <div className="space-y-3"><Recommendation item={item} />
+    <Button variant="outline" asChild><Link href={`/${workspace.slug}/action-center/${item.id}`}>Open in Action Center</Link></Button>
+  </div> : <EmptyState title="Evidence unavailable" description="This record could not be found." />;
 }

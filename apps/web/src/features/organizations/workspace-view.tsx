@@ -22,6 +22,7 @@ import { InventorySurface, inventoryTitles, type InventoryRoute } from "@/featur
 import { WarehouseSelector } from "@/features/warehouses/warehouse-selector";
 import { WarehouseView, warehouseTitles, type WarehouseRoute } from "@/features/warehouses/warehouse-view";
 import { DecisionEvidence, DecisionViewPanel, type DecisionPage } from "@/features/intelligence/decision-view";
+import { ActionCenter } from "@/features/intelligence/action-center";
 import { ForecastView } from "@/features/intelligence/forecast-view";
 import { JobsView } from "@/features/jobs/jobs-view";
 import { LargeCsvImport } from "@/features/jobs/large-csv-import";
@@ -32,7 +33,7 @@ import { organizationsPath } from "./organization-selector";
 import { WorkspaceBoundary } from "./workspace-boundary";
 import { panelClass } from "./workspace-fields";
 
-type Page = "dashboard" | "resume" | "settings" | "employees" | "products" | "warehouses" | "inventory" | "suppliers" | "purchases" | "customers" | "sales" | "transfers" | "jobs" | "decisions" | "forecasting" | "notifications" | "notification-preferences";
+type Page = "dashboard" | "resume" | "settings" | "employees" | "products" | "warehouses" | "inventory" | "suppliers" | "purchases" | "customers" | "sales" | "transfers" | "jobs" | "decisions" | "forecasting" | "action-center" | "notifications" | "notification-preferences";
 type Identity = { id: string; slug: string; viewer: string };
 type WorkspaceRoute = { page: Page; path: string; label: string; icon: LucideIcon };
 type WorkspaceNavigation = { workspace: OrganizationProfile; viewer: string; page: Page; routes: WorkspaceRoute[] };
@@ -41,7 +42,7 @@ const desktopViewport = "(min-width: 901px)";
 const titles: Record<Page, string> = {
   dashboard: "Workspace overview", resume: "Resume setup", settings: "Business settings", employees: "Employees", products: "Products",
   warehouses: "Warehouses", inventory: "Inventory", suppliers: "Suppliers", purchases: "Purchase orders", customers: "Customers", sales: "Sales orders", transfers: "Stock transfers",
-  jobs: "Import & export activity", forecasting: "Demand forecasting", decisions: "Replenishment planning",
+  jobs: "Import & export activity", forecasting: "Demand forecasting", decisions: "Replenishment planning", "action-center": "Action Center",
   notifications: "Notifications", "notification-preferences": "Notification preferences",
 };
 const employeeTitles = {
@@ -52,14 +53,14 @@ const profilePath = "/settings/profile";
 
 type WorkspaceProps = { identity: Identity; page: Page; employeeRoute?: EmployeeRoute; catalogKind?: CatalogKind;
   catalogRoute?: ProductRoute; warehouseRoute?: WarehouseRoute; inventoryRoute?: InventoryRoute; supplierRoute?: SupplierRoute;
-  purchaseRoute?: PurchaseRoute; customerRoute?: CustomerRoute; salesRoute?: SalesRoute; transferRoute?: TransferRoute; jobRoute?: string; intelligenceRoute?: string; decisionPage?: DecisionPage; evidence?: { id: string; warehouseId: string } };
+  purchaseRoute?: PurchaseRoute; customerRoute?: CustomerRoute; salesRoute?: SalesRoute; transferRoute?: TransferRoute; jobRoute?: string; intelligenceRoute?: string; actionRoute?: string; decisionPage?: DecisionPage; evidence?: { id: string; warehouseId: string } };
 
 export function WorkspaceView(props: WorkspaceProps) {
   return <WorkspaceBoundary key={props.identity.id}><WorkspaceContent {...props} /></WorkspaceBoundary>;
 }
 
 function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogRoute, warehouseRoute, inventoryRoute, supplierRoute,
-  purchaseRoute, customerRoute, salesRoute, transferRoute, jobRoute, intelligenceRoute, decisionPage, evidence }: WorkspaceProps) {
+  purchaseRoute, customerRoute, salesRoute, transferRoute, jobRoute, intelligenceRoute, actionRoute, decisionPage, evidence }: WorkspaceProps) {
   const workspace = useQuery({
     queryKey: workspaceDataKey(identity.viewer, identity.id),
     queryFn: ({ signal }) => fetchWorkspace(identity.id, signal),
@@ -87,6 +88,7 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
   const hasInventory = data.permissions.includes("inventory:read") || data.permissions.includes("inventory:availability:read");
   const routes: WorkspaceRoute[] = [
     { page: "dashboard", path: `${base}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
+    ...(data.permissions.includes("recommendation:read") ? [{ page: "action-center" as const, path: `${base}/action-center`, label: "Action Center", icon: ClipboardList }] : []),
     { page: "resume", path: `${base}/onboarding/resume`, label: "Resume setup", icon: ClipboardList },
     ...(hasWarehouses ? [{ page: "warehouses" as const, path: `${base}/warehouses`, label: "Warehouses", icon: Warehouse }] : []),
     ...(data.permissions.includes("product:read") ? [{ page: "products" as const, path: `${base}/products`, label: "Products", icon: Package }] : []),
@@ -153,6 +155,7 @@ function WorkspaceContent({ identity, page, employeeRoute, catalogKind, catalogR
           {page === "decisions" && evidence && <DecisionEvidence workspace={data} viewer={identity.viewer} evidence={evidence} />}
           {page === "decisions" && decisionPage && <DecisionViewPanel workspace={data} viewer={identity.viewer} page={decisionPage} />}
           {page === "forecasting" && <ForecastView workspace={data} viewer={identity.viewer} route={intelligenceRoute} />}
+          {page === "action-center" && <ActionCenter key={data.permissions.join(",")} workspace={data} viewer={identity.viewer} route={actionRoute} />}
           {page === "notifications" && <NotificationsView workspace={data} viewer={identity.viewer} />}
           {page === "notification-preferences" && <NotificationPreferences workspace={data} viewer={identity.viewer} />}
           {page === "dashboard" && (
