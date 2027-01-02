@@ -24,7 +24,7 @@ export async function reviewActorBoundaries(client:Client,target:Target) {
   assert.deepEqual(rows.rows,actorEntrypoints.map((name)=>({name,safe:true,acl:true})));
 }
 
-export async function reviewFiles(client:Client,target:Target) {
+export async function reviewFiles(client:Client,target:Target,analyticsReports=false) {
   const rights=targets[target];
   const workerRole=target==="test"?"supplygrid_test_worker":"supplygrid_worker";
   const routines=await client.query(`SELECT p.proname AS name,pg_get_userbyid(p.proowner) AS owner,p.prosecdef AS definer,
@@ -49,5 +49,5 @@ export async function reviewFiles(client:Client,target:Target) {
   const constraints=await client.query<{name:string}>(`SELECT conname AS name FROM pg_constraint
     WHERE conrelid='public.file_assets'::regclass AND contype<>'n' AND convalidated ORDER BY conname`);
   assert.deepEqual(constraints.rows.map(({name})=>name),["file_asset_contract","file_asset_job_fk","file_asset_job_purpose",
-    "file_asset_owner_fk","file_asset_states","file_asset_storage_key","file_asset_tenant_id","file_assets_organization_id_organizations_id_fk","file_assets_pkey"]);
+    "file_asset_owner_fk",...(analyticsReports ? ["file_asset_report_snapshot"] : []),"file_asset_states","file_asset_storage_key","file_asset_tenant_id","file_assets_organization_id_organizations_id_fk","file_assets_pkey"]);
 }

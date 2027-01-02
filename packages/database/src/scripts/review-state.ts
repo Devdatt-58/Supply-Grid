@@ -10,6 +10,7 @@ import { eventEntrypoints,eventRelations,jobEntrypoints,jobRelations,outboxEntry
 import { actorEntrypoints,fileEntrypoints,fileRelations,reviewActorBoundaries,reviewFiles } from "./files-review.js";
 import { decisionEntrypoints, decisionRelations, reviewDecisions } from "./decision-review.js";
 import { actionCenterEntrypoints, actionCenterRelations, reviewActionCenter } from "./action-center-review.js";
+import { analyticsEntrypoints, reportEntrypoints, reviewAnalytics } from "./analytics-review.js";
 import { forecastEntrypoints, forecastRelations, reviewIntelligence } from "./intelligence-review.js";
 import { notificationEntrypoints,notificationRelations,reviewNotifications } from "./notifications-review.js";
 import { employeeRelations, reviewEmployeeCatalog } from "./employee-catalog.js";
@@ -47,7 +48,9 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   plan: MigrationPlan = "foundation"): Promise<void> {
   stage("reviewed migration files");
   if (plan === "spike" && target !== "test") throw new Error("F02.01 requires the test target.");
-  const hasActionCenter = plan === "application";
+  const hasReports = plan === "application";
+  const hasAnalytics = hasReports || plan === "f17-analytics";
+  const hasActionCenter = hasAnalytics || plan === "f16";
   const hasDecisions = hasActionCenter || plan === "f15";
   const hasForecast = hasDecisions || plan === "f14";
   const hasFairness = hasForecast || plan === "f13";
@@ -297,7 +300,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
       ...(hasMaintenance ? maintenanceEntrypoints : []),...(hasFiles ? fileEntrypoints : []),
       ...(hasActorBoundary ? actorEntrypoints : []),...(hasNotifications ? notificationEntrypoints : []),
       ...(hasFairness ? ["f13_queue_claim"] : []),...(hasForecast ? forecastEntrypoints : []),...(hasDecisions ? decisionEntrypoints : []),
-      ...(hasActionCenter ? actionCenterEntrypoints : [])]]);
+      ...(hasActionCenter ? actionCenterEntrypoints : []),...(hasAnalytics ? analyticsEntrypoints : []),...(hasReports ? reportEntrypoints : [])]]);
     assert.deepEqual(unexpectedDefiners.rows, [], "Unexpected security-definer routine");
     const privileges = await client.query(`SELECT
       has_schema_privilege($2, 'public', 'CREATE') AS helper_ddl,
@@ -373,7 +376,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   }
   if (hasFiles) {
     stage("private file constraints and privileges");
-    await reviewFiles(client,target);
+    await reviewFiles(client,target,hasReports);
   }
   if (hasActorBoundary) {
     stage("live actor helper boundary");
@@ -394,6 +397,10 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   if (hasActionCenter) {
     stage("recommendation review persistence and routine privileges");
     await reviewActionCenter(client, target);
+  }
+  if (hasAnalytics) {
+    stage("analytics and report routine privileges");
+    await reviewAnalytics(client,target,hasReports);
   }
 }
 
