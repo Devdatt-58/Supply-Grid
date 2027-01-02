@@ -12,7 +12,7 @@ import { ApiClientError } from "@/lib/api-client";
 import { confirmHistorical } from "@/features/intelligence/intelligence-api";
 import { confirmImport,getFileLink,jobsKey,listJobs,readJob,retryJob } from "./jobs-api";
 
-const labels: Record<JobStatus["type"],string>={"catalog.preview":"Import validation","catalog.import":"Catalog import","catalog.export":"Catalog export","demand.preview":"Demand history validation","demand.import":"Demand history import","forecast.run":"Forecast run","recommendation.run":"Recommendation run"};
+const labels: Record<JobStatus["type"],string>={"catalog.preview":"Import validation","catalog.import":"Catalog import","catalog.export":"Catalog export","demand.preview":"Demand history validation","demand.import":"Demand history import","forecast.run":"Forecast run","recommendation.run":"Recommendation run","report.export":"Analytics export"};
 const states: Record<JobStatus["state"],string>={pending:"Queued",running:"Processing",succeeded:"Complete",failed:"Failed"};
 const active=(job:JobStatus)=>job.state==="pending"||job.state==="running";
 const describe=(error:unknown)=>error instanceof ApiClientError ? error.publicMessage??"The service could not be reached." : "This action could not be completed.";
@@ -81,7 +81,7 @@ function JobDetail({workspace,queryKey,id}:{workspace:OrganizationProfile;queryK
     <progress aria-label="Job progress" max={100} value={job.progress} className="w-full accent-primary" />
     {job.error && <ErrorState title="Processing failed" description={job.error==="authority_lost" ? "Your file processing access changed." :
       job.error==="invalid_input" ? "Check the source file, selections or import preview before resubmitting." : "The service could not complete this job."} />}
-    {job.state==="failed"&&job.error!=="invalid_input"&&job.generation<10&&
+    {job.type!=="report.export"&&job.state==="failed"&&job.error!=="invalid_input"&&job.generation<10&&
       <Button disabled={retry.isPending} onClick={()=>retry.mutate(job.generation)}>Retry job</Button>}
     {typeof result?.records==="number" && <p>{result.records} records processed{typeof result.errorCount==="number"?` · ${result.errorCount} issues`:""}</p>}
     {typeof result?.imported==="number" && <p>{result.imported} {job.type === "demand.import" ? "demand rows" : result.imported===1?"product":"products"} imported</p>}
