@@ -1,9 +1,9 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { actionCenterDetail, actionCenterPage, actionCenterSummary, recommendationCommandResult, recommendationOutcome,
+import { actionCenterDetail, actionCenterPage, actionCenterSummary, analyticsResult, dashboardResult, recommendationCommandResult, recommendationOutcome,
   fileReferenceSchema, jobStatusSchema, storedAssetSchema, type CreateUpload, forecastViewSchema, decisionViewSchema, type decisionPolicySchema } from '@supplygrid/contracts';
 import { accessFile, createUpload, readJobs, replayJob, submitJob, submitIntelligence, readForecast, readDecisions, saveDecisionPolicy,
-  readActionCenter, readRecommendation, reviewRecommendation, type TenantTransaction } from '@supplygrid/database';
+  readActionCenter, readRecommendation, reviewRecommendation, readAnalytics, submitReport, type TenantTransaction } from '@supplygrid/database';
 import type { ApiEnvironment } from '../../config/env.schema';
 import { PublicApiException } from '../../http/boundary';
 import { InvalidStoredCsv, PrivateStorage } from '../../infrastructure/storage/private-storage';
@@ -120,6 +120,23 @@ export class JobsService implements OnApplicationShutdown {
     const [job]=await this.run(session,org,'read',(scope)=>readJobs(scope,id,null,null));
     if (!job) throw new PublicApiException('NOT_FOUND','This job is unavailable.');
     return jobStatusSchema.parse(job);
+  }
+
+  async analytics(session: Session, org: string, report: string, input: { page?: number }) {
+    const { page, ...filters } = input;
+    const value = await this.run(session, org, 'read', scope => readAnalytics(scope, report, filters, page ?? 1));
+    return (report === 'dashboard' ? dashboardResult : analyticsResult).parse(value);
+  }
+
+  async reportExport(session: Session, org: string, input: object, key: string, requestId: string) {
+    this.requireStorage();
+    return jobStatusSchema.parse(await this.run(session, org, 'write', scope => submitReport(scope, input, key, requestId)));
+  }
+
+  async exportStatus(session: Session, org: string, id: string) {
+    const job = await this.status(session, org, id);
+    if (job.type !== 'report.export' && job.type !== 'catalog.export') throw new PublicApiException('NOT_FOUND','This export is unavailable.');
+    return job;
   }
 
   async list(session: Session,org: string,after?: string,type?: string) {

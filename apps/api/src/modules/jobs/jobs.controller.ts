@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Put, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { actionCenterQuery, recommendationCommand, recommendationCommandSchemas,
+import { actionCenterQuery, analyticsQuery, analyticsReport, analyticsExport, recommendationCommand, recommendationCommandSchemas,
   confirmImportJobSchema, createUploadSchema, exportJobSchema, fileLimits, importPreviewJobSchema,
   forecastQuerySchema, forecastRequestSchema, historicalPreviewSchema,
   decisionDetailQuerySchema, decisionPolicySchema, decisionQuerySchema, intelligenceScopeSchema,
@@ -18,6 +18,8 @@ const centerQuery=new ZodValidationPipe(actionCenterQuery);
 const legacyDecisionQuery=new ZodValidationPipe(decisionQuerySchema);
 const legacyDetailQuery=new ZodValidationPipe(decisionDetailQuerySchema);
 const commandName=new ZodValidationPipe(recommendationCommand);
+const analyticsFilters=new ZodValidationPipe(analyticsQuery);
+const reportName=new ZodValidationPipe(analyticsReport);
 
 @Controller('organizations/:orgId')
 @UseGuards(AccountSessionGuard)
@@ -154,6 +156,41 @@ export class JobsController {
   export(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Headers('idempotency-key') raw: string|undefined,
     @Body(new ZodValidationPipe(exportJobSchema)) input: ExportJob) {
     return this.jobs.enqueue(req.accountSession,org,'catalog.export',keyPipe.transform(raw),requestId(req),input);
+  }
+
+  @Get('dashboard/overview')
+  @Header('Cache-Control','no-store')
+  dashboard(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,
+    @Query(analyticsFilters) input: ReturnType<typeof analyticsQuery.parse>) {
+    return this.jobs.analytics(req.accountSession,org,'dashboard',input);
+  }
+
+  @Get('analytics/:report')
+  @Header('Cache-Control','no-store')
+  analytics(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,
+    @Param('report',reportName) report: ReturnType<typeof analyticsReport.parse>,
+    @Query(analyticsFilters) input: ReturnType<typeof analyticsQuery.parse>) {
+    return this.jobs.analytics(req.accountSession,org,report,input);
+  }
+
+  @Post('reports/exports')
+  @HttpCode(202)
+  @Header('Cache-Control','no-store')
+  reportExport(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Headers('idempotency-key') raw: string|undefined,
+    @Body(new ZodValidationPipe(analyticsExport)) input: ReturnType<typeof analyticsExport.parse>) {
+    return this.jobs.reportExport(req.accountSession,org,input,keyPipe.transform(raw),requestId(req));
+  }
+
+  @Get('reports/exports')
+  @Header('Cache-Control','no-store')
+  reportExports(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Query(listQuery) query: { after?: string }) {
+    return this.jobs.list(req.accountSession,org,query.after,'report.export');
+  }
+
+  @Get('exports/:id')
+  @Header('Cache-Control','no-store')
+  exportStatus(@Req() req: AccountRequest,@Param('orgId',uuid) org: string,@Param('id',uuid) id: string) {
+    return this.jobs.exportStatus(req.accountSession,org,id);
   }
 
   @Get('exports')
