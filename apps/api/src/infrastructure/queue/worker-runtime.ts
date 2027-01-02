@@ -24,6 +24,7 @@ const queuesByType: Record<JobType, QueueName> = {
   'recommendation.run': 'recommendations',
   'catalog.import': 'imports',
   'catalog.export': 'exports',
+  'report.export': 'exports',
   'event.dispatch': 'domain-events',
   'event.audit': 'domain-events',
   'event.notice': 'notifications',

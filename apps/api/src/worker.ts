@@ -9,6 +9,7 @@ import { loadStorageConfiguration } from './infrastructure/storage/storage-confi
 import { notificationHandlers } from './infrastructure/queue/notification-handlers';
 import { decisionHandlers } from './infrastructure/queue/decision-handlers';
 import { forecastHandlers } from './infrastructure/queue/forecast-handlers';
+import { reportHandlers } from './infrastructure/queue/report-handlers';
 import { logger } from './http/logger';
 
 export async function startWorker(env: NodeJS.ProcessEnv = process.env) {
@@ -27,7 +28,7 @@ export async function startWorker(env: NodeJS.ProcessEnv = process.env) {
       ...eventHandlers(database.db),
       ...forecastHandlers(database.db, storage),
       ...decisionHandlers(database.db),
-      ...(storage ? catalogHandlers(database.db,storage) : {}),
+      ...(storage ? { ...catalogHandlers(database.db,storage), ...reportHandlers(database.db,storage) } : {}),
       ...await notificationHandlers(database.db,env),
       'maintenance.run': scheduler.execute,
     }, async () => {
