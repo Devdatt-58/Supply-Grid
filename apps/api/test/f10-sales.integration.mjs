@@ -69,4 +69,11 @@ test("F10 compiled API verifies sales scope, exact stock movements, and approved
   const final = await stock();
   assert.deepEqual([final.physical, final.reserved, final.unusable, final.available], ["5", "0", "5", "0"]);
   assert.equal((await returnDetail()).status, "executed");
+  const analytics = await f.expect(`${f.root}/analytics/sales?warehouseId=${f.central.id}`,f.owner,200);
+  assert.deepEqual([analytics.totals.sales,analytics.totals.returns,analytics.totals.netSales,analytics.totals.cogs,analytics.totals.margin],
+    ['201.87','10.10','191.77','190.00','1.77']);
+  assert.deepEqual([analytics.totals.orders,analytics.totals.dispatchedOrders,analytics.totals.deliveredOrders],['1','1','1']);
+  const salesReport = await f.expect(`${f.root}/analytics/sales?warehouseId=${f.central.id}`,f.sales,200);
+  assert.equal(salesReport.totals.netSales,null);
+  assert.equal(salesReport.totals.cogs,null);
 });
