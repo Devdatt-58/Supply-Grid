@@ -9,6 +9,7 @@ import { eventEntrypoints,eventRelations,jobEntrypoints,jobRelations,outboxEntry
   maintenanceEntrypoints,reviewEvents,reviewJobs,reviewMaintenance,reviewOutbox } from "./jobs-review.js";
 import { actorEntrypoints,fileEntrypoints,fileRelations,reviewActorBoundaries,reviewFiles } from "./files-review.js";
 import { decisionEntrypoints, decisionRelations, reviewDecisions } from "./decision-review.js";
+import { actionCenterEntrypoints, actionCenterRelations, reviewActionCenter } from "./action-center-review.js";
 import { forecastEntrypoints, forecastRelations, reviewIntelligence } from "./intelligence-review.js";
 import { notificationEntrypoints,notificationRelations,reviewNotifications } from "./notifications-review.js";
 import { employeeRelations, reviewEmployeeCatalog } from "./employee-catalog.js";
@@ -46,7 +47,8 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   plan: MigrationPlan = "foundation"): Promise<void> {
   stage("reviewed migration files");
   if (plan === "spike" && target !== "test") throw new Error("F02.01 requires the test target.");
-  const hasDecisions = plan === "application";
+  const hasActionCenter = plan === "application";
+  const hasDecisions = hasActionCenter || plan === "f15";
   const hasForecast = hasDecisions || plan === "f14";
   const hasFairness = hasForecast || plan === "f13";
   const hasNotifications = hasFairness || plan === "notifications";
@@ -128,6 +130,7 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
     ...(hasNotifications ? notificationRelations.map((name) => `public.${name}`) : []),
     ...(hasForecast ? forecastRelations.map((name) => `public.${name}`) : []),
     ...(hasDecisions ? decisionRelations.map((name) => `public.${name}`) : []),
+    ...(hasActionCenter ? actionCenterRelations.map((name) => `public.${name}`) : []),
   ].sort());
   assert.ok(relations.rows.every((row) => row.owner === targets[target].migrator));
   if (fresh) return; // No relation means no foundation table or migration history.
@@ -293,7 +296,8 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
       ...(hasOutbox ? outboxEntrypoints : []),...(hasEvents ? eventEntrypoints : []),
       ...(hasMaintenance ? maintenanceEntrypoints : []),...(hasFiles ? fileEntrypoints : []),
       ...(hasActorBoundary ? actorEntrypoints : []),...(hasNotifications ? notificationEntrypoints : []),
-      ...(hasFairness ? ["f13_queue_claim"] : []),...(hasForecast ? forecastEntrypoints : []),...(hasDecisions ? decisionEntrypoints : [])]]);
+      ...(hasFairness ? ["f13_queue_claim"] : []),...(hasForecast ? forecastEntrypoints : []),...(hasDecisions ? decisionEntrypoints : []),
+      ...(hasActionCenter ? actionCenterEntrypoints : [])]]);
     assert.deepEqual(unexpectedDefiners.rows, [], "Unexpected security-definer routine");
     const privileges = await client.query(`SELECT
       has_schema_privilege($2, 'public', 'CREATE') AS helper_ddl,
@@ -385,7 +389,11 @@ export async function reviewState(client: Client, target: Target, fresh: boolean
   }
   if (hasDecisions) {
     stage("decision policies, history and routine privileges");
-    await reviewDecisions(client, target);
+    await reviewDecisions(client, target, hasActionCenter);
+  }
+  if (hasActionCenter) {
+    stage("recommendation review persistence and routine privileges");
+    await reviewActionCenter(client, target);
   }
 }
 

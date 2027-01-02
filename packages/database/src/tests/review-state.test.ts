@@ -25,7 +25,8 @@ test("the application plan preserves the independently reviewed foundation", () 
   assert.deepEqual(assertReviewedMigration().slice(0, 25), assertReviewedMigration("notifications"));
   assert.deepEqual(assertReviewedMigration().slice(0, 26), assertReviewedMigration("f13"));
   assert.deepEqual(assertReviewedMigration().slice(0, 27), assertReviewedMigration("f14"));
-  assert.equal(assertReviewedMigration().length, 28);
+  assert.deepEqual(assertReviewedMigration().slice(0, 28), assertReviewedMigration("f15"));
+  assert.equal(assertReviewedMigration().length, 29);
 });
 test("the explicit F02.01 plan preserves F01 and pins the additive migration", () => {
   const foundation = assertReviewedMigration("foundation");

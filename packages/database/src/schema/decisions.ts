@@ -1,6 +1,6 @@
 
 import { sql } from "drizzle-orm";
-import { check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { forecastRuns } from "./intelligence.js";
 import { jobExecutionRecords } from "./jobs.js";
 import { memberships, organizations } from "./organizations.js";
@@ -69,12 +69,17 @@ export const recommendations = pgTable("recommendations", {
   createdAt: at("created_at").notNull().defaultNow(),
   expiresAt: at("expires_at").notNull(),
   supersededAt: at("superseded_at"),
+  reviewState: text("review_state").notNull().default("pending"),
+  reviewVersion: integer("review_version").notNull().default(1),
+  quantityOverride: bigint("quantity_override", { mode: "bigint" }),
+  snoozedUntil: at("snoozed_until"),
 }, t => [
   unique("recommendation_tenant_id").on(t.organizationId,t.id),
   uniqueIndex("recommendation_active_kind").on(t.organizationId,t.warehouseId,t.variantId,t.kind)
     .where(sql`${t.supersededAt} IS NULL`),
   index("recommendation_active_allocations").on(t.organizationId,t.variantId,t.sourceWarehouseId,t.expiresAt)
     .where(sql`${t.supersededAt} IS NULL AND ${t.sourceWarehouseId} IS NOT NULL`),
+  index("recommendation_center_listing").on(t.organizationId,t.warehouseId,t.createdAt.desc(),t.id.desc()),
   foreignKey({ name: "recommendation_run_fk", columns: [t.organizationId,t.warehouseId,t.variantId,t.runId],
     foreignColumns: [decisionRuns.organizationId,decisionRuns.warehouseId,decisionRuns.variantId,decisionRuns.id] }),
   foreignKey({ name: "recommendation_source_fk", columns: [t.organizationId,t.sourceWarehouseId],
@@ -83,4 +88,9 @@ export const recommendations = pgTable("recommendations", {
     AND ${t.priority} BETWEEN 1 AND 4 AND (${t.kind}='redistribution')=(${t.sourceWarehouseId} IS NOT NULL)
     AND ${t.expiresAt}>${t.createdAt} AND jsonb_typeof(${t.data})='object'
     AND (${t.financial} IS NULL OR jsonb_typeof(${t.financial})='object')`),
+  check("recommendation_review_fields", sql`${t.reviewVersion} > 0
+    AND ${t.reviewState} IN ('pending','approved','rejected','snoozed','executed')
+    AND (${t.reviewState} = 'snoozed') = (${t.snoozedUntil} IS NOT NULL)
+    AND (${t.snoozedUntil} IS NULL OR ${t.snoozedUntil} < ${t.expiresAt})
+    AND (${t.quantityOverride} IS NULL OR (${t.quantityOverride} > 0 AND ${t.kind} IN ('replenishment','redistribution')))`),
 ]);

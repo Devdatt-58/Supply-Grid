@@ -16,3 +16,4 @@ export * from "./files.js";
 export * from "./notifications.js";
 export * from "./intelligence.js";
 export * from "./decisions.js";
+export * from "./recommendation-review.js";

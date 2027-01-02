@@ -13,16 +13,18 @@ const helperFunctions = ["f15_capacity","f15_inbound","f15_operational","f15_pol
 const definer = ["f15_operational","f15_policy_scope","f15_visibility","f15_schedule"];
 export const decisionEntrypoints = [...new Set([...api,...workerFunctions,...definer,"f15_notice_scope","f15_schedule_org"])];
 
-export async function reviewDecisions(client: Client, target: Target) {
+export async function reviewDecisions(client: Client, target: Target, actionCenter = false) {
   const { runtime, migrator, helper } = targets[target];
   const worker = target === "test" ? "supplygrid_test_worker" : "supplygrid_worker";
   const policies = await client.query(`SELECT c.relname AS name,c.relrowsecurity AND c.relforcerowsecurity AS forced,
-    p.polname AS policy,p.polroles=ARRAY[to_regrole($2)::oid] AS scoped_role,
+    p.polname AS policy,CASE WHEN $6::boolean AND c.relname IN ('recommendations','decision_runs')
+      THEN cardinality(p.polroles)=2 AND p.polroles @> ARRAY[to_regrole($2)::oid,to_regrole($5)::oid]
+      ELSE p.polroles=ARRAY[to_regrole($2)::oid] END AS scoped_role,
     pg_get_expr(p.polqual,c.oid) LIKE '%app.organization_id%' AS tenant_bound,
     has_table_privilege($3,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') AS runtime,
     has_table_privilege($4,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') AS worker
     FROM pg_class c JOIN pg_policy p ON p.polrelid=c.oid
-    WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY($1) ORDER BY c.relname`, [tables,migrator,runtime,worker]);
+    WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY($1) ORDER BY c.relname`, [tables,migrator,runtime,worker,helper,actionCenter]);
   assert.deepEqual(policies.rows, tables.map(name => ({name,forced:true,policy:"f15_tenant",scoped_role:true,tenant_bound:true,runtime:false,worker:false})));
   const routines = await client.query(`SELECT p.proname AS name,pg_get_userbyid(p.proowner) AS owner,p.prosecdef AS definer,
     p.proconfig=ARRAY['search_path=pg_catalog, pg_temp'] AS safe_path,
