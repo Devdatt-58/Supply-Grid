@@ -11,7 +11,7 @@ export const createUploadSchema = z.strictObject({
   sha256: fileDigestSchema,
 });
 export const fileReferenceSchema = z.strictObject({
-  id: z.uuid(), name: z.string().max(120), purpose: z.enum(['catalog-import','catalog-export','import-report']),
+  id: z.uuid(), name: z.string().max(120), purpose: z.enum(['catalog-import','catalog-export','import-report','analytics-export']),
   contentType: z.literal('text/csv'), bytes: z.number().int().positive(), sha256: fileDigestSchema,
   state: z.enum(['pending','ready','expired']), expiresAt: z.iso.datetime({offset:true}),
 });
