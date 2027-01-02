@@ -103,7 +103,7 @@ try {
     "apps/web/test/f08-suppliers-browser.mjs", "apps/web/test/f09-procurement-browser.mjs",
     "apps/web/test/f10-sales-browser.mjs",
     "apps/web/test/f11-transfers-browser.mjs",
-    ...(process.env.S3_PRIVATE_BUCKET ? ["apps/web/test/f12-jobs-browser.mjs","apps/web/test/f13-notifications-browser.mjs","apps/web/test/f14-forecast-browser.mjs","apps/web/test/f15-decision-browser.mjs"] : []),
+    ...(process.env.S3_PRIVATE_BUCKET ? ["apps/web/test/f12-jobs-browser.mjs","apps/web/test/f13-notifications-browser.mjs","apps/web/test/f14-forecast-browser.mjs","apps/web/test/f15-decision-browser.mjs","apps/web/test/f17-analytics-browser.mjs"] : []),
   ];
   let failed = false;
   for (const [index, file] of tests.entries()) {
