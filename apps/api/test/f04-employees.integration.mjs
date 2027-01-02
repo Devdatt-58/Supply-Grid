@@ -53,7 +53,7 @@ test("F04 employee authorization and invitation HTTP integration", async (contex
     ...(["operations_manager", "sales_employee"].includes(role) ? ["product:sell-price:read"] : []),
     ...(["operations_manager", "procurement_manager"].includes(role) ? ["forecast:read"] : []),
     ...(role === "operations_manager" ? ["recommendation:approve"] : []),
-    ...(role === "procurement_manager" ? ["recommendation:draft"] : []),
+    ...(role === "procurement_manager" ? ["recommendation:draft", "analytics:procurement:read"] : []),
     "warehouse:read", "recommendation:read",
   ].sort();
 

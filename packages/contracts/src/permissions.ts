@@ -8,5 +8,5 @@ export const permissionSchema = z.enum([...f04Permissions, "product:read", "prod
   "supplier:read", "supplier:write", "purchase:cost:read", "purchase:read", "purchase:create", "purchase:submit",
   "purchase:approve", "purchase:issue", "purchase:receive", "customer:read", "sales:create", "sales:read", "sales:fulfill", "sales:dispatch",
   "sales:exception:approve", "transfer:read", "transfer:create", "transfer:approve", "transfer:dispatch", "transfer:receive", "forecast:read", "recommendation:read",
-  "recommendation:approve", "recommendation:draft"]);
+  "recommendation:approve", "recommendation:draft", "analytics:financial:read", "analytics:procurement:read"]);
 export type Permission = z.infer<typeof permissionSchema>;

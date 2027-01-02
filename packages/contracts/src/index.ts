@@ -91,3 +91,4 @@ export type Unavailable = z.infer<typeof unavailableSchema>;
 export * from "./intelligence.js";
 export * from "./decisions.js";
 export * from "./action-center.js";
+export * from "./analytics.js";
