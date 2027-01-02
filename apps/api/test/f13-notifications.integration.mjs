@@ -15,7 +15,32 @@ async function waitFor(check,timeout=35_000){
   throw new Error('Timed out waiting for the isolated notification state.');
 }
 
-test('F13 compiled API and Socket.IO enforce recipient ownership and live membership',{timeout:100_000},async()=>{
+async function stockNoticeProgress(org, warehouse, variant) {
+  return withTenantFixtureMigrator(async db => {
+    const { rows } = await db.query(`
+      SELECT e.published_at IS NOT NULL AS published,
+        dispatch.state AS dispatch, notice.state AS consumer,
+        notice.attempts, notice.error, notice.result->>'disposition' AS disposition,
+        notice.result->>'notifications' AS created,
+        (SELECT count(*) FROM public.notifications n
+          WHERE (n.organization_id,n.event_id)=(e.organization_id,e.event_id)
+            AND n.type='stock.low' AND n.in_app) AS inbox_rows,
+        (SELECT count(*) FROM public.job_execution_records j
+          WHERE j.type='event.notice' AND j.state='pending'
+            AND (j.available_at,j.id)<(notice.available_at,notice.id)) AS older_pending
+      FROM public.outbox_events e
+      LEFT JOIN public.job_execution_records dispatch ON
+        (dispatch.organization_id,dispatch.type,dispatch.operation_key)=(e.organization_id,'event.dispatch',e.event_id::text)
+      LEFT JOIN public.job_execution_records notice ON
+        (notice.organization_id,notice.type,notice.operation_key)=(e.organization_id,'event.notice',e.event_id::text)
+      WHERE e.organization_id=$1 AND e.event_type='inventory.stock.changed.v1'
+        AND e.payload->>'warehouseId'=$2 AND e.payload->>'variantId'=$3
+      LIMIT 2`, [org, warehouse, variant]);
+    return rows;
+  });
+}
+
+test('F13 compiled API and Socket.IO enforce recipient ownership and live membership',{timeout:100_000},async(context)=>{
   const f=await inventoryHttpFixture('127.0.0.23');
   const item=await f.product('NOTICE-STOCK');
   const list=(actor,state='all')=>f.expect(`${f.root}/notifications?state=${state}`,actor,200);
@@ -52,7 +77,11 @@ test('F13 compiled API and Socket.IO enforce recipient ownership and live member
     const opening=f.opening(item,f.central.id,{accepted:'30',quarantined:'0'});
     await f.move(f.owner,'opening-stock',201,opening,key);
     await f.move(f.owner,'opening-stock',201,opening,key);
-    const notice=await waitFor(async()=>(await list(f.owner)).items.find(row=>row.type==='stock.low'));
+    const notice=await waitFor(async()=>(await list(f.owner)).items.find(row=>row.type==='stock.low')).catch(async error => {
+      const progress = await stockNoticeProgress(f.org.id, f.central.id, item.variantId).catch(() => 'unavailable');
+      context.diagnostic(`Stock notification progress: ${JSON.stringify(progress)}`);
+      throw error;
+    });
     assert.equal((await list(f.owner)).items.filter(row=>row.type==='stock.low').length,1);
     assert.equal((await list(f.staff)).items.length,0);
     assert.equal((await list(f.sales)).items.length,0);

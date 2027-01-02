@@ -11,6 +11,11 @@ permissions:
 
 jobs:
   verify:
+    name: ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [verify, verify-f13]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -38,38 +43,58 @@ jobs:
         run: npm install --global "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+        if: matrix.suite == 'verify'
       - run: pnpm typecheck
+        if: matrix.suite == 'verify'
       - run: pnpm test
+        if: matrix.suite == 'verify'
       - run: pnpm build
       - run: pnpm test:e2e
+        if: matrix.suite == 'verify'
       - name: Prepare disposable database roles
         env:
           CI_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           CI_BOOTSTRAP_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}-bootstrap
         run: bash scripts/ci/provision-postgres.sh
       - run: pnpm test:integration
-      - name: Prepare isolated Redis and private S3 services
+        if: matrix.suite == 'verify'
+      # F13 needs the reviewed schema, without the other suites' outbox events.
+      - name: Prepare the isolated F13 database
+        if: matrix.suite == 'verify-f13'
+        run: node --test packages/database/dist/tests/lifecycle.integration.js
+      - name: Prepare isolated Redis services
         run: |
           docker run -d --name supplygrid-ci-queue -p 127.0.0.1:6380:6379 redis:7.4-alpine redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy noeviction
           docker run -d --name supplygrid-ci-cache -p 127.0.0.1:6381:6379 redis:7.4-alpine redis-server --maxmemory 32mb --maxmemory-policy allkeys-lru
+          echo "REDIS_QUEUE_URL=redis://127.0.0.1:6380" >> "$GITHUB_ENV"
+          echo "REDIS_CACHE_URL=redis://127.0.0.1:6381" >> "$GITHUB_ENV"
+      - name: Verify notifications with dedicated Redis services
+        if: matrix.suite == 'verify-f13'
+        run: bash scripts/ci/test-auth.sh --notifications-only
+      - name: Prepare private S3 service
+        if: matrix.suite == 'verify'
+        run: |
           docker run -d --name supplygrid-ci-s3 -p 127.0.0.1:4566:4566 -e SERVICES=s3 -e PERSISTENCE=0 localstack/localstack:4.6.0
           umask 077
           fixture_file="$RUNNER_TEMP/supplygrid-ci-s3.json"
           printf '%s\n' '{"accessKeyId":"supplygridcifixture","secretAccessKey":"supplygrid-ci-fixture-only"}' > "$fixture_file"
-          export NODE_ENV=test REDIS_QUEUE_URL=redis://127.0.0.1:6380 REDIS_CACHE_URL=redis://127.0.0.1:6381
+          export NODE_ENV=test
           export S3_ENDPOINT=http://127.0.0.1:4566 S3_REGION=us-east-1 S3_PRIVATE_BUCKET=supplygrid-ci-private S3_CREDENTIALS_FILE="$fixture_file"
           for attempt in {1..30}; do
             if node apps/api/test/provision-s3-fixture.mjs; then break; fi
             test "$attempt" -lt 30
             sleep 2
           done
-          printf '%s\n' "REDIS_QUEUE_URL=$REDIS_QUEUE_URL" "REDIS_CACHE_URL=$REDIS_CACHE_URL" "S3_ENDPOINT=$S3_ENDPOINT" \
+          printf '%s\n' "S3_ENDPOINT=$S3_ENDPOINT" \
             "S3_REGION=$S3_REGION" "S3_PRIVATE_BUCKET=$S3_PRIVATE_BUCKET" "S3_CREDENTIALS_FILE=$S3_CREDENTIALS_FILE" >> "$GITHUB_ENV"
       - name: Verify BullMQ recovery and private files
+        if: matrix.suite == 'verify'
         run: NODE_ENV=test pnpm --filter @supplygrid/api test:jobs:integration
       - name: Verify account through intelligence security with compiled API and disposable PostgreSQL
-        run: bash scripts/ci/test-auth.sh
+        if: matrix.suite == 'verify'
+        run: bash scripts/ci/test-auth.sh --without-notifications
       - name: Verify authenticated operations and intelligence workflows against production builds
+        if: matrix.suite == 'verify'
         run: |
           npm install --prefix "$RUNNER_TEMP/supplygrid-browser" --no-package-lock --no-audit --no-fund playwright-core@1.61.1
           export AUTH_TEST_PLAYWRIGHT_MODULE="$RUNNER_TEMP/supplygrid-browser/node_modules/playwright-core/index.mjs"

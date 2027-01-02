@@ -71,7 +71,8 @@ export function startWorkerRuntime(db: Database, url: string, handlers: Partial<
           attempt: execution.attempt, code: failure.code });
       }
     }, { connection: consumer, concurrency: 1, prefix: 'supplygrid-v1' });
-    worker.on('error', () => undefined);
+    worker.on('error', () => logger.warn({ event: 'worker.consumer.unavailable', queue: name }));
+    worker.once('ready', () => logger.info({ event: 'worker.consumer.ready', queue: name }));
     return worker;
   });
 
