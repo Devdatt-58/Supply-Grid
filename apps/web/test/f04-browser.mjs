@@ -103,7 +103,7 @@ test("F04 built browser employee lifecycle, workspace isolation and accessible c
     await signIn(login, employee);
     await recipient.bringToFront();
     await accept.click();
-    await heading(recipient, "Workspace overview");
+    await heading(recipient, "Operations overview");
     assert.equal(new URL(recipient.url()).pathname, `${base}/dashboard`);
     const opener = recipient.getByRole("button", { name: "Open navigation" });
     const drawer = recipient.getByRole("dialog", { name: "Workspace menu" });
@@ -213,7 +213,7 @@ test("F04 built browser employee lifecycle, workspace isolation and accessible c
     await heading(recipient, "Workspace unavailable");
     assert.equal((await call(orgs + "/" + a.id, { cookie: employee.cookie })).status, 404);
     await goto(recipient, `/${b.slug}/dashboard`);
-    await heading(recipient, "Workspace overview");
+    await heading(recipient, "Operations overview");
     assert.equal(await mobile(recipient), true);
     assert.deepEqual(errors, []);
   } catch (error) {

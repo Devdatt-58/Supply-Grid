@@ -200,7 +200,7 @@ test("F03 browser workspace lifecycle and tenant navigation", async () => {
     await dialog.getByRole("alert").getByText("The current password is incorrect.").waitFor();
     await dialog.getByLabel("Current password").fill(owner.password);
     await dialog.getByRole("button", { name: "Confirm transfer" }).click();
-    await heading(page, "Workspace overview");
+    await heading(page, "Operations overview");
     await opener.click();
     await drawer.waitFor();
     assert.equal(await drawer.getByRole("link", { name: "Business settings" }).count(), 0);

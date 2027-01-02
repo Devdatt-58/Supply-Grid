@@ -34,6 +34,14 @@ test('F15 and F16 production browser shows scoped evidence and supports mobile r
     await page.getByLabel('Password', { exact: true }).fill(f.owner.password);
     await button('Sign in').click();
     await page.getByRole('heading', { name: 'Choose your workspace' }).waitFor();
+    await page.goto(new URL(`/${f.org.slug}/dashboard?warehouseId=${f.central.id}`, f.origin).href);
+    await page.getByRole('heading', { name: /Demand forecast.*DECISION-BROWSER.*Central inventory warehouse/ }).waitFor();
+    await page.goto(new URL(`/${f.org.slug}/analytics/forecast-accuracy?warehouseId=${f.central.id}`, f.origin).href);
+    await page.getByRole('link', { name: sku, exact: true }).click();
+    await page.waitForURL(url => url.pathname.endsWith(`/forecasting/${stock.variantId}`));
+    await page.getByLabel('SKU', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('Warehouse', { exact: true }).inputValue(), f.central.id);
+    assert.equal(await page.getByLabel('SKU', { exact: true }).inputValue(), stock.variantId);
     await page.goto(new URL(`/${f.org.slug}/forecasting/replenishment`, f.origin).href);
     await page.getByLabel('Warehouse', { exact: true }).selectOption(f.central.id);
     await page.getByLabel('SKU', { exact: true }).selectOption(stock.variantId);
