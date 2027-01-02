@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { withLocalClient } from '../../../packages/database/dist/scripts/connection.js';
 import { assertIdentity } from '../../../packages/database/dist/scripts/target-guard.js';
+import { withTenantFixtureMigrator } from '../../../packages/database/dist/tests/tenant-fixtures.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inventoryHttpFixture } from './f07-http-fixtures.mjs';
 import { confirm, preview, terminal } from './f14-http-fixtures.mjs';
@@ -23,7 +24,7 @@ async function recommend(f, input) {
   }
 }
 
-test('F15 derives scoped, deduplicated recommendation evidence from real forecast, inventory and supplier terms', { timeout: 160_000 }, async () => {
+test('F15 and F16 reconcile recommendation evidence, lifecycle and purchase execution', { timeout: 240_000 }, async () => {
   const f = await inventoryHttpFixture('127.0.0.24');
   const sku = 'DECISION-FIXTURE';
   const unit = await f.expect(`${f.root}/units`, f.owner, 201, {
@@ -100,8 +101,12 @@ test('F15 derives scoped, deduplicated recommendation evidence from real forecas
   const duplicate = await recommend(f, input);
   assert.equal(duplicate.result.runId, initial.result.runId);
   assert.equal(duplicate.result.deduplicated, true);
+  const action = (id, name, actor, status, body) => f.expect(`${f.root}/recommendations/${id}/${name}`, actor, status,
+    { body: { reason: 'Reviewed controlled fixture', ...body } });
+  const approvedBeforePriceChange = await action(plan.id, 'approve', f.owner, 200, { version: 1 });
   await f.expect(`${f.root}/supplier-products/${suppliers[1].mapping.id}`, f.owner, 200, { method: 'PATCH',
     body: { ...terms, supplierSku: 'ITEM-B', leadDays: 2, unitPrice: '115', version: 1 } });
+  await action(plan.id, 'execute', f.owner, 409, { version: approvedBeforePriceChange.version });
   const stale = await f.expect(decisionPath, f.owner, 200);
   assert.equal(stale.state, 'stale');
   assert.equal(stale.items.find(item => item.kind === 'replenishment').state, 'stale');
@@ -113,6 +118,143 @@ test('F15 derives scoped, deduplicated recommendation evidence from real forecas
   assert.deepEqual(await f.expect(`${f.root}/purchase-orders`, f.owner, 200), purchasingBefore);
   assert.deepEqual(await f.expect(`${f.root}/transfers`, f.owner, 200), transfersBefore);
   await verifySchedule(f, input);
+
+  const page = await f.expect(`${f.root}/recommendations?warehouseId=${f.central.id}&search=${sku}&kind=replenishment&status=pending&limit=1`, f.owner, 200);
+  const [candidate] = page.items;
+  assert.ok(candidate && candidate.id !== plan.id);
+  const path = `${f.root}/recommendations/${candidate.id}`;
+  const detail = await f.expect(path, f.owner, 200);
+  assert.equal(detail.runId, refreshed.result.runId);
+  assert.equal(detail.item.forecastId, current.items.find(item => item.id === plan.id).forecastId);
+  assert.equal((await f.expect(path, f.staff, 200)).item.financial, null);
+  assert.equal((await f.expect(`${f.root}/recommendations/summary?kind=replenishment`, f.owner, 200)).pending, '1');
+  await f.expect(`/api/v1/organizations/${other.id}/recommendations/${candidate.id}/execute`, f.owner, 404,
+    { body: { version: 1, reason: 'Cross-tenant access test' } });
+  await action(candidate.id, 'approve', f.staff, 403, { version: 1 });
+  await action(candidate.id, 'approve', f.owner, 400, { version: 1, action: { kind: 'anything' } });
+  const attempts = await Promise.allSettled([f.owner, f.owner].map(actor => action(candidate.id, 'approve', actor, 200, { version: 1 })));
+  assert.equal(attempts.filter(attempt => attempt.status === 'fulfilled').length, 1);
+  assert.equal(attempts.find(attempt => attempt.status === 'rejected').reason.actual, 409);
+  const modified = await action(candidate.id, 'modify', f.owner, 200, { version: 2, quantity: '190' });
+  assert.equal(modified.status, 'pending');
+  await action(candidate.id, 'execute', f.owner, 409, { version: modified.version });
+  const snoozed = await action(candidate.id, 'snooze', f.owner, 200, { version: modified.version,
+    until: new Date(Date.now() + 180_000).toISOString() });
+  await action(candidate.id, 'execute', f.owner, 409, { version: snoozed.version });
+  await action(candidate.id, 'snooze', f.owner, 422, { version: snoozed.version,
+    until: new Date(Date.now() + 86_400_000).toISOString() });
+  const reviewable = await action(candidate.id, 'modify', f.owner, 200, { version: snoozed.version, quantity: '180' });
+  const approved = await action(candidate.id, 'approve', f.owner, 200, { version: reviewable.version });
+  await action(candidate.id, 'execute', f.ops, 403, { version: approved.version });
+  await withTenantFixtureMigrator(async client => {
+    assert.match(candidate.id, /^[a-f0-9-]{36}$/);
+    await client.query(`CREATE FUNCTION public.f16_fixture_outcome_failure() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RAISE EXCEPTION USING ERRCODE='SG409'; END $$`);
+    try {
+      await client.query(`CREATE TRIGGER f16_fixture_outcome_failure AFTER INSERT ON public.recommendation_outcomes
+        FOR EACH ROW WHEN (NEW.recommendation_id='${candidate.id}'::uuid) EXECUTE FUNCTION public.f16_fixture_outcome_failure()`);
+      await action(candidate.id, 'execute', f.owner, 409, { version: approved.version });
+      assert.deepEqual(await f.expect(`${f.root}/purchase-orders`, f.owner, 200), purchasingBefore);
+      assert.equal((await f.expect(path, f.owner, 200)).version, approved.version);
+      assert.equal(await f.expect(`${path}/outcome`, f.owner, 200), null);
+    } finally {
+      await client.query('DROP TRIGGER IF EXISTS f16_fixture_outcome_failure ON public.recommendation_outcomes');
+      await client.query('DROP FUNCTION public.f16_fixture_outcome_failure()');
+    }
+  });
+  const results = await Promise.all([f.owner, f.owner].map(actor => action(candidate.id, 'execute', actor, 200, { version: approved.version })));
+  assert.equal(results[0].outcome.id, results[1].outcome.id);
+  assert.equal(results[0].outcome.fulfilled, '0');
+  const linked = await f.expect(`${f.root}/purchase-orders/${results[0].outcome.id}`, f.owner, 200);
+  assert.equal(linked.status, 'draft');
+  assert.equal(linked.items[0].ordered, '180');
+  assert.equal(linked.items[0].unitPrice, '115');
+  await f.expect(`${f.root}/purchase-orders/${linked.id}/approve`, f.ops, 409,
+    { key: randomUUID(), body: { version: linked.version, reason: 'Normal approval still required' } });
+  assert.deepEqual(await f.expect(inventoryPath, f.owner, 200), availableBefore);
+  const historyDetail = await f.expect(path, f.owner, 200);
+  assert.deepEqual(historyDetail.history.map(row => row.action), ['approve','modify','snooze','modify','approve','execute']);
+  assert.equal((await f.expect(`${path}/outcome`, f.owner, 200)).id, linked.id);
+  const linkedPath = `${f.root}/purchase-orders/${linked.id}`;
+  for (const [command, actor] of [['submit', f.owner], ['approve', f.ops], ['send', f.owner]]) {
+    const { version } = await f.expect(linkedPath, f.owner, 200);
+    await f.expect(`${linkedPath}/${command}`, actor, 200, { key: randomUUID(),
+      body: command === 'approve' ? { version, reason: 'Verified linked purchase' } : { version } });
+  }
+  const sent = await f.expect(linkedPath, f.owner, 200);
+  await f.expect(`${linkedPath}/receipts`, f.staff, 200, { key: randomUUID(), body: {
+    version: sent.version, supplierDocument: 'F16-LINKED-RECEIPT',
+    lines: [{ itemId: sent.items[0].id, accepted: '25', quarantined: '0', rejected: '0',
+      batchCode: null, manufacturedOn: null, expiresOn: null }],
+  } });
+  const received = await f.expect(`${path}/outcome`, f.owner, 200);
+  assert.equal(received.quantity, '180');
+  assert.equal(received.fulfilled, '25');
+  assert.equal(received.status, 'partially_received');
+
+  async function approveCurrentPurchase() {
+    await recommend(f,input);
+    const view = await f.expect(decisionPath,f.owner,200);
+    const next = view.items.find(item=>item.kind==='replenishment');
+    assert.ok(next);
+    const proposal = await f.expect(`${f.root}/recommendations/${next.id}`,f.owner,200);
+    return { id: next.id, approval: await action(next.id,'approve',f.owner,200,{version:proposal.version}) };
+  }
+  const withStock = await approveCurrentPurchase();
+  const latest = await f.expect(linkedPath,f.owner,200);
+  await f.expect(`${linkedPath}/receipts`,f.staff,200,{key:randomUUID(),body:{version:latest.version,supplierDocument:'F16-STOCK-CHANGE',
+    lines:[{itemId:latest.items[0].id,accepted:'1',quarantined:'0',rejected:'0',batchCode:null,manufacturedOn:null,expiresOn:null}]} });
+  await action(withStock.id,'execute',f.owner,409,{version:withStock.approval.version});
+  const withBudget = await approveCurrentPurchase();
+  await f.expect(`${f.root}/recommendation-policies`,f.owner,200,{method:'PUT',body:{...policy,budget:'0'}});
+  await action(withBudget.id,'execute',f.owner,409,{version:withBudget.approval.version});
+  await f.expect(`${f.root}/recommendation-policies`,f.owner,200,{method:'PUT',body:{...policy,budget:'99990'}});
+  const withSpace = await approveCurrentPurchase();
+  const site = await f.expect(warehousePath,f.owner,200);
+  await f.expect(warehousePath,f.owner,200,{ method:'PATCH',body:{name:site.name,address:site.address,timezone:site.timezone,
+    version:site.version,capacity:{dimension:'mass',unit:'kg',value:'0.001'}} });
+  await action(withSpace.id,'execute',f.owner,409,{version:withSpace.approval.version});
+  const latestSite = await f.expect(warehousePath,f.owner,200);
+  await f.expect(warehousePath,f.owner,200,{ method:'PATCH',body:{name:latestSite.name,address:latestSite.address,timezone:latestSite.timezone,
+    version:latestSite.version,capacity:{dimension:'mass',unit:'kg',value:'50'}} });
+  const withForecast = await approveCurrentPurchase();
+  const priorDay = new Date(end-81*86_400_000).toISOString().slice(0,10);
+  await confirm(f,(await preview(f,`sku,date,quantity\n${sku},${priorDay},100`)).id);
+  await action(withForecast.id,'execute',f.owner,409,{version:withForecast.approval.version});
+  await withTenantFixtureMigrator(async client => {
+    await client.query('BEGIN');
+    try {
+      await client.query("SELECT set_config('app.organization_id',$1,true)",[f.org.id]);
+      await client.query(`UPDATE public.recommendations SET created_at=clock_timestamp()-interval '2 hours',
+        expires_at=clock_timestamp()-interval '1 hour' WHERE (organization_id,id)=($1,$2)`,[f.org.id,withForecast.id]);
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+  });
+  assert.equal((await f.expect(`${f.root}/recommendations/${withForecast.id}`,f.owner,200)).status,'expired');
+  await action(withForecast.id,'execute',f.owner,409,{version:withForecast.approval.version});
+  assert.equal((await f.expect(`${f.root}/purchase-orders`,f.owner,200)).items.length,purchasingBefore.items.length+1);
+  await withTenantFixtureMigrator(async client => {
+    await client.query('BEGIN');
+    let pending;
+    try {
+      await client.query('SET LOCAL ROLE supplygrid_test_tenant_bootstrap');
+      assert.equal((await client.query('SELECT id FROM public.organizations WHERE id=$1 FOR UPDATE',[f.org.id])).rowCount,1);
+      pending=Promise.allSettled([action(candidate.id,'execute',f.owner,404,{version:approved.version})]);
+      let waiting=false;
+      for (let attempt=0; attempt<50; attempt++) {
+        const { rows } = await client.query(`SELECT EXISTS (SELECT FROM pg_stat_activity activity
+          WHERE activity.usename='supplygrid_test_runtime' AND pg_backend_pid()=ANY(pg_blocking_pids(activity.pid))) AS waiting`);
+        if (rows[0].waiting) { waiting=true; break; }
+        await delay(30);
+      }
+      assert.equal(waiting,true);
+      await client.query('RESET ROLE');
+      await client.query(`UPDATE public.sessions SET expires_at=(clock_timestamp() AT TIME ZONE 'UTC')-interval '1 second' WHERE user_id=$1`,[f.owner.id]);
+      await client.query('COMMIT');
+      const [result] = await pending;
+      if (result.status==='rejected') throw result.reason;
+    } catch (error) { await client.query('ROLLBACK'); await pending; throw error; }
+  });
 });
 
 
@@ -185,6 +327,18 @@ test('F15 allocates the same source lot across competing destinations without cl
   assert.ok(scoped.items.some(item => item.kind === 'stockout'));
   assert.ok(scoped.items.every(item => item.kind !== 'redistribution'));
   assert.equal((await f.expect(`${f.root}/transfers`, f.owner, 200)).items.length, 0);
+  for (const proposal of proposals) await f.expect(`${f.root}/recommendations/${proposal.id}`, f.staff, 404);
+  // The later projection includes the earlier claim. Its exact snapshot is eligible for execution.
+  const [candidate, competitor] = [...proposals].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const purchasePath = `${f.root}/recommendations/${candidate.id}`;
+  const approved = await f.expect(`${purchasePath}/approve`, f.owner, 200, { body: { version: 1, reason: 'Reviewed source protection' } });
+  const before = await f.expect(`${f.inventory}/balances?search=${sku}`, f.owner, 200);
+  const resultDraft = await f.expect(`${purchasePath}/execute`, f.owner, 200, { body: { version: approved.version, reason: 'Request transfer draft' } });
+  assert.equal(resultDraft.outcome.status, 'requested');
+  assert.equal(resultDraft.outcome.fulfilled, '0');
+  assert.equal((await f.expect(`${f.root}/transfers/${resultDraft.outcome.id}`, f.owner, 200)).status, 'requested');
+  await f.expect(`${f.root}/recommendations/${competitor.id}/approve`, f.owner, 409, { body: { version: 1, reason: 'Competing source changed' } });
+  assert.deepEqual(await f.expect(`${f.inventory}/balances?search=${sku}`, f.owner, 200), before);
 });
 
 
