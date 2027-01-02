@@ -7,6 +7,19 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const root = process.cwd();
+const requested = process.argv.slice(2);
+const notificationTest = "apps/web/test/f13-notifications-browser.mjs";
+const mode = requested[0]?.startsWith("--") ? requested.shift() : "all";
+const notificationSources = randomBytes(2);
+const notificationFixtureSource = `127.1.${notificationSources[0]}.${notificationSources[1]}`;
+const notificationBrowserSource = `127.2.${notificationSources[0]}.${notificationSources[1]}`;
+if (!["all", "--notifications-only", "--without-notifications"].includes(mode) ||
+    (mode === "--notifications-only" && requested.length)) {
+  throw new Error("Invalid production browser suite selection.");
+}
+if (mode === "--notifications-only" && (!process.env.REDIS_QUEUE_URL || !process.env.REDIS_CACHE_URL)) {
+  throw new Error("The notification browser requires dedicated queue and cache services.");
+}
 const local = "127.0.0.1";
 const origin = (port) => `http://${local}:${port}`;
 const { AUTH_TEST_BROWSER_EXECUTABLE, AUTH_TEST_PLAYWRIGHT_MODULE } = process.env;
@@ -86,32 +99,51 @@ try {
   });
   const publicOrigin = origin(proxy.address().port);
   const testEnv = { ...process.env, NODE_ENV: "test", AUTH_TEST_API_ORIGIN: origin(apiPort), AUTH_TEST_PUBLIC_ORIGIN: publicOrigin,
+    AUTH_TEST_NOTIFICATION_LOOPBACK_SOURCE: notificationFixtureSource,
     AUTH_TEST_OUTBOX: outbox, AUTH_TEST_LOG_FILE: logPath, NOTIFICATION_MAIL_OUTBOX:join(scratch,"f13-mail") };
   const apiEnv = Object.fromEntries(Object.entries(testEnv).filter(([name]) => !name.startsWith("TEST_MIGRATION_DB_")));
   const api = launch([join(root, "apps", "api", "dist", "main.js")], scratch, {
     ...apiEnv, SUPPLYGRID_F02_TEST_DATABASE: "yes", APP_PORT: String(apiPort), AUTH_ORIGIN: publicOrigin, AUTH_SECRET_FILE: secret, AUTH_MAIL_OUTBOX: outbox,
   }, ["ignore", logfile.fd, logfile.fd]);
   children.push(api);
-  if (process.env.REDIS_QUEUE_URL && process.env.S3_PRIVATE_BUCKET) {
-    children.push(launch([join(root,"apps","api","dist","worker.js")],scratch,apiEnv,["ignore",logfile.fd,logfile.fd]));
+  let worker;
+  if (process.env.REDIS_QUEUE_URL) {
+    worker = launch([join(root,"apps","api","dist","worker.js")],scratch,apiEnv,["ignore",logfile.fd,logfile.fd]);
+    children.push(worker);
   }
   children.push(launch(["node_modules/next/dist/bin/next", "start", "--hostname", local, "--port", String(webPort)],
     join(root, "apps", "web"), { ...process.env, NODE_ENV: "production", API_INTERNAL_ORIGIN: origin(apiPort) }));
   await Promise.all([waitFor(origin(apiPort) + "/api/v1/health/ready", "API"), waitFor(publicOrigin + "/login", "web")]);
-  const requested = process.argv.slice(2);
-  const tests = requested.length ? requested : [
+  if (worker) {
+    let ready = false;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (worker.process.exitCode !== null) throw new Error("The isolated browser worker exited during startup.");
+      const entries = (await readFile(logPath, "utf8")).split("\n").flatMap(line => {
+        try { return [JSON.parse(line)]; } catch { return []; }
+      });
+      ready = entries.some(entry => entry.event === "worker.started") &&
+        ["domain-events", "notifications"].every(queue =>
+          entries.some(entry => entry.event === "worker.consumer.ready" && entry.queue === queue));
+      if (ready) break;
+      await delay(200);
+    }
+    if (!ready) throw new Error("The isolated browser event consumers did not become ready.");
+  }
+  const tests = mode === "--notifications-only" ? [notificationTest] : (requested.length ? requested : [
     "apps/web/test/f08-suppliers-browser.mjs", "apps/web/test/f09-procurement-browser.mjs",
     "apps/web/test/f10-sales-browser.mjs",
     "apps/web/test/f11-transfers-browser.mjs",
     ...(process.env.S3_PRIVATE_BUCKET ? ["apps/web/test/f12-jobs-browser.mjs","apps/web/test/f13-notifications-browser.mjs","apps/web/test/f14-forecast-browser.mjs","apps/web/test/f15-decision-browser.mjs","apps/web/test/f17-analytics-browser.mjs"] : []),
-  ];
+  ]).filter(file => mode !== "--without-notifications" || file !== notificationTest);
   let failed = false;
   for (const [index, file] of tests.entries()) {
     // Keep each scenario's auth budget isolated while preserving rate limits within the scenario.
-    ingressSource = `127.0.${Math.floor(index / 200)}.${30 + index % 200}`;
+    ingressSource = file === notificationTest ? notificationBrowserSource :
+      `127.0.${Math.floor(index / 200)}.${30 + index % 200}`;
     const test = launch(["--test", "--test-concurrency=1", file], root, testEnv);
     children.push(test);
     failed = (await test.done) !== 0 || failed;
+    if (worker && worker.process.exitCode !== null) throw new Error("The isolated browser worker exited during verification.");
   }
   process.exitCode = failed ? 1 : 0;
   if(failed) {

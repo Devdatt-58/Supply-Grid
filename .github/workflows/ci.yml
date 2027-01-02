@@ -93,10 +93,13 @@ jobs:
       - name: Verify account through intelligence security with compiled API and disposable PostgreSQL
         if: matrix.suite == 'verify'
         run: bash scripts/ci/test-auth.sh --without-notifications
-      - name: Verify authenticated operations and intelligence workflows against production builds
-        if: matrix.suite == 'verify'
+      - name: Verify authenticated workflows against production builds
         run: |
           npm install --prefix "$RUNNER_TEMP/supplygrid-browser" --no-package-lock --no-audit --no-fund playwright-core@1.61.1
           export AUTH_TEST_PLAYWRIGHT_MODULE="$RUNNER_TEMP/supplygrid-browser/node_modules/playwright-core/index.mjs"
           export AUTH_TEST_BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
-          node scripts/ci/test-procurement-browser.mjs
+          if [[ "${{ matrix.suite }}" == verify-f13 ]]; then
+            node scripts/ci/test-procurement-browser.mjs --notifications-only
+          else
+            node scripts/ci/test-procurement-browser.mjs --without-notifications
+          fi
